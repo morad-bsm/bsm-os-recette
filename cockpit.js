@@ -36,13 +36,13 @@
 
   function montrerAlertes(zone, r) {
     const nouvelles = r.alertes.filter(a => !a.vue).length, d = r.dernier;
-    zone.replaceChildren(h('h2', {}, 'Rapprochement quotidien'),
+    zone.replaceChildren(...[h('h2', {}, 'Rapprochement quotidien'),
       h('p', {}, puce(r.alertes.length ? (nouvelles ? 'err' : 'att') : 'ok', r.alertes.length ? `${r.alertes.length} anomalie(s) ouverte(s), dont ${nouvelles} non lue(s)` : 'Aucune anomalie ouverte'), ' ',
         d ? `Dernier contrôle : ${d.fait_le.slice(0, 16)} UTC, ${d.controles} fichiers${d.drive_ok ? '' : ', Drive illisible'}.` : 'Aucun contrôle effectué.'),
       r.retard ? h('p', {}, puce('att', 'Pas de contrôle quotidien complet depuis plus de 26 h')) : null,
       nouvelles ? h('ul', {}, r.alertes.filter(a => !a.vue).slice(0, 20).map(a => h('li', {}, a.detail))) : null,
       h('div', { class: 'ligne' }, h('button', { class: 'sec', id: 'rapprocher', onclick: agir(async () => montrerAlertes(zone, await appel('rapprocher'))) }, 'Contrôler maintenant'),
-        nouvelles ? h('button', { class: 'sec', id: 'vues', onclick: agir(async () => montrerAlertes(zone, await appel('alertes_vues'))) }, 'Marquer comme lues') : null));
+        nouvelles ? h('button', { class: 'sec', id: 'vues', onclick: agir(async () => montrerAlertes(zone, await appel('alertes_vues'))) }, 'Marquer comme lues') : null)].filter(Boolean));
   }
 
   async function ouvrirSession(id) {
