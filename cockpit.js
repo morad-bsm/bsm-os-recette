@@ -59,7 +59,7 @@
     const libelle = champ('libelle', { placeholder: 'Libellé' }, 'Matin'), debut = champ('debut', { type: 'time' }, '09:00'), fin = champ('fin', { type: 'time' }, '12:30');
     const etatCreneau = (c, action) => agir(async () => { await ecrire('creneau_etat', { creneau: c.id, action }); await dessiner(); });
     app.replaceChildren(
-      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
+      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('button', { id: 'suivi', onclick: () => { clearInterval(minuteur); window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }); } }, 'Questionnaires et clôture'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
         h('h1', {}, d.session.code), h('p', {}, `${d.session.lieu || ''} · ${d.session.debut || ''}`), message),
       h('div', { class: 'card' }, h('h2', {}, 'Créneaux'), d.creneaux.map(c => {
         const signes = actives.filter(p => p.creneau === c.id).length;
