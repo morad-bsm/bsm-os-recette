@@ -1,0 +1,98 @@
+// Cockpit du formateur (recette). Accès par lien opérateur à durée limitée ; le jeton reste dans ce navigateur.
+(() => {
+  const API = window.BSM_API, app = document.getElementById('app'), voile = document.getElementById('voile');
+  const m = location.hash.match(/op=([A-Za-z0-9]{32,128})/);
+  if (m) { localStorage.setItem('bsm-recette-op', m[1]); history.replaceState(null, '', location.pathname); }
+  const jetonOp = () => localStorage.getItem('bsm-recette-op') || '';
+  const h = (tag, attrs = {}, ...enfants) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v !== undefined) e.setAttribute(k, v === true ? '' : v); } e.append(...enfants.flat().filter(x => x !== null && x !== undefined)); return e; };
+  const alea = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+  async function appel(nom, corps) {
+    const r = await fetch(API + '/app/_j/' + nom, { method: 'POST', headers: { 'content-type': 'application/json', 'x-recette-op': jetonOp() }, body: JSON.stringify(corps || {}), cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (r.status !== 200) throw Object.assign(new Error((j.error && j.error.message) || 'Erreur ' + r.status), { code: r.status, type: j.error && j.error.type });
+    return j;
+  }
+  const ecrire = (nom, input) => appel(nom, { reqId: 'PF-' + alea(), input });
+  const message = h('p', { class: 'note', role: 'status', id: 'message' });
+  const dire = (t, erreur) => { message.textContent = t || ''; message.className = erreur ? 'puce err' : 'note'; };
+  const agir = f => async ev => { const b = ev.currentTarget; b.disabled = true; dire('…'); try { await f(); dire(''); } catch (e) { dire(e.message.split('|').pop(), true); } finally { b.disabled = false; } };
+
+  const PREUVE = { archivee: ['ok', 'Archivée Drive'], en_attente: ['att', 'Archivage en attente'], en_cours: ['att', 'Archivage en attente'], echec: ['err', 'Archivage en échec'], inconnue: ['err', 'Non archivée'] };
+  const puce = (c, t) => h('span', { class: 'puce ' + c }, t);
+  let courant = null, minuteur = null, dernier = '', lienPdf = null;
+  const saisie = {};   // conserve ce que le formateur tape pendant le rafraîchissement
+  const champ = (id, attrs, defaut = '') => { const e = h('input', { ...attrs, id }); e.value = saisie[id] ?? defaut; e.addEventListener('input', () => { saisie[id] = e.value; }); return e; };
+
+  async function accueil() {
+    courant = null; lienPdf = null; clearInterval(minuteur);
+    const { sessions } = await appel('sessions');
+    const lieu = champ('lieu', { placeholder: 'Lieu fictif' }, 'Salle de recette'), date = champ('date', { type: 'date' }, new Date().toLocaleDateString('sv'));
+    app.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Sessions de recette'),
+      h('div', { class: 'liste' }, sessions.map(s => h('button', { onclick: () => ouvrirSession(s.id) }, h('span', {}, `${s.code} · ${s.lieu || ''}`), h('span', {}, `${s.inscrits} inscrit(s)`))))),
+      h('div', { class: 'card' }, h('h2', {}, 'Nouvelle session fictive'), h('div', { class: 'ligne' }, lieu, date,
+        h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer'))), message);
+  }
+
+  async function ouvrirSession(id) {
+    courant = id; dernier = ''; lienPdf = null; clearInterval(minuteur); await dessiner();
+    minuteur = setInterval(() => { if (!document.hidden && voile.hidden && !(document.activeElement && document.activeElement.matches('input'))) dessiner().catch(e => dire(e.message, true)); }, 3000);
+  }
+
+  async function dessiner() {
+    const sid = courant, d = await appel('jour', { sessionRecordId: sid });
+    const empreinte = JSON.stringify(d); if (sid !== courant || empreinte === dernier) return; dernier = empreinte;
+    const actives = d.presences.filter(p => p.statut !== 'REFUSE');
+    const prenom = champ('prenom', { placeholder: 'Prénom' }), nom = champ('nom', { placeholder: 'Nom (fictif)' });
+    const ajouter = (p, n, confirme) => ecrire('participant', { sessionRecordId: sid, prenom: p, nom: n, confirmDuplicate: confirme });
+    const libelle = champ('libelle', { placeholder: 'Libellé' }, 'Matin'), debut = champ('debut', { type: 'time' }, '09:00'), fin = champ('fin', { type: 'time' }, '12:30');
+    const etatCreneau = (c, action) => agir(async () => { await ecrire('creneau_etat', { creneau: c.id, action }); await dessiner(); });
+    app.replaceChildren(
+      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
+        h('h1', {}, d.session.code), h('p', {}, `${d.session.lieu || ''} · ${d.session.debut || ''}`), message),
+      h('div', { class: 'card' }, h('h2', {}, 'Créneaux'), d.creneaux.map(c => {
+        const signes = actives.filter(p => p.creneau === c.id).length;
+        return h('div', { class: 'ligne entre' }, h('span', {}, h('strong', {}, c.libelle), ` ${String(c.debut || '').slice(0, 5)}–${String(c.fin || '').slice(0, 5)} `, puce(c.statut === 'Ouvert' ? 'att' : c.statut === 'Validée' ? 'ok' : '', c.statut), ` ${signes}/${d.participants.length} signé(s)`),
+          h('span', { class: 'ligne' },
+            c.statut === 'Ouvert' ? h('button', { onclick: () => montrerQr(c) }, 'QR code') : null,
+            c.statut === 'Ouvert' ? h('button', { class: 'sec', onclick: etatCreneau(c, 'fermer') }, 'Fermer') : null,
+            c.statut !== 'Ouvert' && c.statut !== 'Validée' ? h('button', { onclick: etatCreneau(c, 'ouvrir') }, 'Ouvrir') : null,
+            c.statut === 'Fermé' ? h('button', { class: 'sec', onclick: etatCreneau(c, 'valider') }, 'Valider') : null));
+      }), h('div', { class: 'ligne' }, libelle, debut, fin, h('button', { class: 'sec', id: 'creer-creneau', onclick: agir(async () => { await ecrire('creneau_creer', { sessionRecordId: sid, date: d.session.debut, libelle: libelle.value, debut: debut.value, fin: fin.value }); await dessiner(); }) }, 'Ajouter un créneau'))),
+      h('div', { class: 'card' }, h('h2', {}, `Participants (${d.participants.length})`), h('div', { class: 'defile' }, h('table', {},
+        h('tr', {}, h('th', {}, 'Nom'), d.creneaux.map(c => h('th', {}, c.libelle))),
+        d.participants.map(p => h('tr', {}, h('td', {}, `${p.prenom} ${p.nom}`), d.creneaux.map(c => {
+          const pr = actives.find(x => x.ins === p.ins && x.creneau === c.id);
+          if (!pr) return h('td', {}, '—');
+          const [cl, texte] = PREUVE[pr.preuve] || PREUVE.inconnue;
+          return h('td', {}, `${pr.statut === 'VALIDE' ? 'Validé' : 'Signé'} ${String(pr.heure).slice(11, 16)} UTC `, puce(cl, texte), ' ', c.statut !== 'Validée' ? h('button', { class: 'sec', onclick: () => demanderRefus(pr, p) }, 'Refuser') : null);
+        }))))),
+        h('div', { class: 'ligne' }, prenom, nom, h('button', { class: 'sec', id: 'ajouter', onclick: async ev => {
+          const b = ev.currentTarget, p0 = prenom.value, n0 = nom.value; b.disabled = true;
+          const fini = async () => { saisie.prenom = saisie.nom = ''; dernier = ''; dire(''); await dessiner(); };
+          try { await ajouter(p0, n0, false); await fini(); }
+          catch (e) { if (e.type === 'CONFIRMATION_REQUISE') message.replaceChildren(e.message.split('|').pop() + ' ', h('button', { id: 'confirmer', onclick: agir(async () => { await ajouter(p0, n0, true); await fini(); }) }, 'Ajouter quand même')); else dire(e.message, true); }
+          finally { b.disabled = false; }
+        } }, 'Ajouter'),
+          h('button', { class: 'sec', id: 'ajouter10', onclick: agir(async () => { const base = d.participants.length; for (let i = 1; i <= 10; i++) { await ajouter('Essai', 'Fictif ' + String(base + i).padStart(2, '0'), false); dire(i + '/10'); } await dessiner(); }) }, '+10 fictifs'))),
+      h('div', { class: 'card' }, h('h2', {}, 'Feuille d’émargement'),
+        d.feuille ? h('p', { id: 'etat-feuille' }, puce(d.feuille.etat === 'archivee' ? 'ok' : d.feuille.etat === 'echec' ? 'err' : 'att', d.feuille.etat === 'archivee' ? 'Dernière feuille archivée dans Drive' : d.feuille.etat === 'echec' ? 'Dernière feuille NON archivée (échec)' : 'Archivage en attente'), ` empreinte ${d.feuille.empreinte.slice(0, 12)}`) : h('p', { class: 'note' }, 'Aucune feuille produite.'),
+        h('button', { id: 'feuille', onclick: agir(async () => { const r = await appel('feuille', { sessionRecordId: sid }); const octets = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)); lienPdf = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })); dernier = ''; await dessiner(); if (r.etat !== 'archivee') throw new Error('Feuille produite mais NON archivée : ' + (r.erreur || r.etat)); }) }, 'Produire et archiver la feuille'),
+        lienPdf ? h('p', {}, h('a', { href: lienPdf, download: `emargement-${d.session.code}.pdf` }, 'Télécharger le PDF')) : null));
+  }
+
+  function demanderRefus(presence, p) {
+    const motif = h('input', { placeholder: 'Motif du refus', id: 'motif' });
+    voile.replaceChildren(h('h2', {}, `Refuser la signature de ${p.prenom} ${p.nom} ?`), h('p', {}, 'La signature refusée reste conservée ; la personne pourra signer de nouveau.'), motif,
+      h('div', { class: 'ligne' }, h('button', { id: 'refuser', onclick: async () => { try { await ecrire('presence_refuser', { presence: presence.id, motif: motif.value }); voile.hidden = true; dernier = ''; await dessiner(); } catch (e) { motif.value = ''; motif.placeholder = e.message; } } }, 'Refuser'), h('button', { class: 'sec', onclick: () => { voile.hidden = true; } }, 'Annuler')));
+    voile.hidden = false;
+  }
+  function montrerQr(c) {
+    const url = new URL('emarger.html', location.href).href + '#c=' + c.jeton, canvas = document.createElement('canvas');
+    window.qrDessiner(canvas, url, Math.min(innerWidth, innerHeight) * .8);
+    voile.replaceChildren(h('h2', {}, `${c.libelle} : scannez pour signer`), canvas, h('a', { href: url, id: 'lien-emargement', target: '_blank', rel: 'noopener' }, 'Ouvrir la page de signature'), h('button', { class: 'sec', onclick: () => { voile.hidden = true; } }, 'Fermer'));
+    voile.hidden = false;
+  }
+
+  if (!jetonOp()) { app.replaceChildren(h('div', { class: 'card' }, h('h1', {}, 'Accès réservé'), h('p', {}, 'Ouvrez le lien opérateur de la recette.'))); return; }
+  accueil().catch(e => app.replaceChildren(h('div', { class: 'card' }, h('h1', {}, 'Accès impossible'), h('p', {}, e.message))));
+})();
