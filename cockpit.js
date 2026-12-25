@@ -26,11 +26,23 @@
   async function accueil() {
     courant = null; lienPdf = null; clearInterval(minuteur);
     const { sessions } = await appel('sessions');
+    const veille = h('div', { class: 'card', id: 'veille' }); montrerAlertes(veille, await appel('alertes'));
     const lieu = champ('lieu', { placeholder: 'Lieu fictif' }, 'Salle de recette'), date = champ('date', { type: 'date' }, new Date().toLocaleDateString('sv'));
-    app.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Sessions de recette'),
+    app.replaceChildren(veille, h('div', { class: 'card' }, h('h2', {}, 'Sessions de recette'),
       h('div', { class: 'liste' }, sessions.map(s => h('button', { onclick: () => ouvrirSession(s.id) }, h('span', {}, `${s.code} · ${s.lieu || ''}`), h('span', {}, `${s.inscrits} inscrit(s)`))))),
       h('div', { class: 'card' }, h('h2', {}, 'Nouvelle session fictive'), h('div', { class: 'ligne' }, lieu, date,
         h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer'))), message);
+  }
+
+  function montrerAlertes(zone, r) {
+    const nouvelles = r.alertes.filter(a => !a.vue).length, d = r.dernier;
+    zone.replaceChildren(h('h2', {}, 'Rapprochement quotidien'),
+      h('p', {}, puce(r.alertes.length ? (nouvelles ? 'err' : 'att') : 'ok', r.alertes.length ? `${r.alertes.length} anomalie(s) ouverte(s), dont ${nouvelles} non lue(s)` : 'Aucune anomalie ouverte'), ' ',
+        d ? `Dernier contrôle : ${d.fait_le.slice(0, 16)} UTC, ${d.controles} fichiers${d.drive_ok ? '' : ', Drive illisible'}.` : 'Aucun contrôle effectué.'),
+      r.retard ? h('p', {}, puce('att', 'Pas de contrôle quotidien complet depuis plus de 26 h')) : null,
+      nouvelles ? h('ul', {}, r.alertes.filter(a => !a.vue).slice(0, 20).map(a => h('li', {}, a.detail))) : null,
+      h('div', { class: 'ligne' }, h('button', { class: 'sec', id: 'rapprocher', onclick: agir(async () => montrerAlertes(zone, await appel('rapprocher'))) }, 'Contrôler maintenant'),
+        nouvelles ? h('button', { class: 'sec', id: 'vues', onclick: agir(async () => montrerAlertes(zone, await appel('alertes_vues'))) }, 'Marquer comme lues') : null));
   }
 
   async function ouvrirSession(id) {
@@ -77,7 +89,8 @@
       h('div', { class: 'card' }, h('h2', {}, 'Feuille d’émargement'),
         d.feuille ? h('p', { id: 'etat-feuille' }, puce(d.feuille.etat === 'archivee' ? 'ok' : d.feuille.etat === 'echec' ? 'err' : 'att', d.feuille.etat === 'archivee' ? 'Dernière feuille archivée dans Drive (PDF)' : d.feuille.etat === 'echec' ? 'Dernière feuille NON archivée : nouvel essai automatique' : 'Archivage en attente'), ' ', puce(d.feuille.definitive ? 'ok' : 'att', d.feuille.definitive ? 'Définitive' : 'Provisoire'), ` ${d.feuille.nom || d.feuille.empreinte.slice(0, 12)}`) : h('p', { class: 'note' }, 'Aucune feuille produite.'),
         h('div', { class: 'ligne' }, h('button', { id: 'feuille', onclick: agir(async () => { const r = await appel('feuille', { sessionRecordId: sid }); const octets = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)); lienPdf = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })); nomPdf = r.nom; avis = r.definitive ? '' : 'Feuille PROVISOIRE : ' + r.raisons.join(' ; '); dernier = ''; await dessiner(); if (r.etat !== 'archivee') throw new Error('Feuille produite mais NON archivée : ' + (r.erreur || r.etat)); }) }, 'Produire et archiver la feuille'),
-          h('button', { class: 'sec', id: 'controle', onclick: agir(async () => { const r = await appel('controle', { sessionRecordId: sid }); const dr = r.drive; avis = (r.definitive ? 'Contrôles conformes.' : 'Écarts : ' + r.raisons.join(' ; ') + '.') + (dr.erreur ? ' Drive injoignable.' : ` Drive : ${dr.controles} fichiers vérifiés, ${dr.absents} absent(s), ${dr.differents} différent(s), ${dr.doubles} en double.`); dernier = ''; await dessiner(); }) }, 'Contrôler l’intégrité')),
+          h('button', { class: 'sec', id: 'controle', onclick: agir(async () => { const r = await appel('controle', { sessionRecordId: sid }); const dr = r.drive; avis = (r.definitive ? 'Contrôles conformes.' : 'Écarts : ' + r.raisons.join(' ; ') + '.') + (dr.erreur ? ' Drive injoignable.' : ` Drive : ${dr.controles} fichiers vérifiés, ${dr.absents} absent(s), ${dr.differents} différent(s), ${dr.doubles} en double.`); dernier = ''; await dessiner(); }) }, 'Contrôler l’intégrité'),
+          h('button', { class: 'sec', id: 'papier', onclick: agir(async () => { const r = await appel('papier', { sessionRecordId: sid }); lienPdf = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0))], { type: 'application/pdf' })); nomPdf = r.nom; avis = 'Feuille papier de secours ' + r.ref + ' : à imprimer et signer à la main.'; dernier = ''; await dessiner(); }) }, 'Feuille papier de secours')),
         avis ? h('p', { class: 'note', id: 'avis' }, avis) : null,
         lienPdf ? h('p', {}, h('a', { href: lienPdf, download: nomPdf }, 'Télécharger le PDF')) : null));
   }
