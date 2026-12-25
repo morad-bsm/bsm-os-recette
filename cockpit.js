@@ -19,7 +19,7 @@
 
   const PREUVE = { archivee: ['ok', 'Archivée Drive'], en_attente: ['att', 'Archivage en attente'], en_cours: ['att', 'Archivage en attente'], echec: ['err', 'Archivage en échec'], inconnue: ['err', 'Non archivée'] };
   const puce = (c, t) => h('span', { class: 'puce ' + c }, t);
-  let courant = null, minuteur = null, dernier = '', lienPdf = null;
+  let courant = null, minuteur = null, dernier = '', lienPdf = null, nomPdf = '', avis = '';
   const saisie = {};   // conserve ce que le formateur tape pendant le rafraîchissement
   const champ = (id, attrs, defaut = '') => { const e = h('input', { ...attrs, id }); e.value = saisie[id] ?? defaut; e.addEventListener('input', () => { saisie[id] = e.value; }); return e; };
 
@@ -34,7 +34,7 @@
   }
 
   async function ouvrirSession(id) {
-    courant = id; dernier = ''; lienPdf = null; clearInterval(minuteur); await dessiner();
+    courant = id; dernier = ''; lienPdf = null; avis = ''; clearInterval(minuteur); await dessiner();
     minuteur = setInterval(() => { if (!document.hidden && voile.hidden && !(document.activeElement && document.activeElement.matches('input'))) dessiner().catch(e => dire(e.message, true)); }, 3000);
   }
 
@@ -75,9 +75,11 @@
         } }, 'Ajouter'),
           h('button', { class: 'sec', id: 'ajouter10', onclick: agir(async () => { const base = d.participants.length; for (let i = 1; i <= 10; i++) { await ajouter('Essai', 'Fictif ' + String(base + i).padStart(2, '0'), false); dire(i + '/10'); } await dessiner(); }) }, '+10 fictifs'))),
       h('div', { class: 'card' }, h('h2', {}, 'Feuille d’émargement'),
-        d.feuille ? h('p', { id: 'etat-feuille' }, puce(d.feuille.etat === 'archivee' ? 'ok' : d.feuille.etat === 'echec' ? 'err' : 'att', d.feuille.etat === 'archivee' ? 'Dernière feuille archivée dans Drive' : d.feuille.etat === 'echec' ? 'Dernière feuille NON archivée (échec)' : 'Archivage en attente'), ` empreinte ${d.feuille.empreinte.slice(0, 12)}`) : h('p', { class: 'note' }, 'Aucune feuille produite.'),
-        h('button', { id: 'feuille', onclick: agir(async () => { const r = await appel('feuille', { sessionRecordId: sid }); const octets = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)); lienPdf = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })); dernier = ''; await dessiner(); if (r.etat !== 'archivee') throw new Error('Feuille produite mais NON archivée : ' + (r.erreur || r.etat)); }) }, 'Produire et archiver la feuille'),
-        lienPdf ? h('p', {}, h('a', { href: lienPdf, download: `emargement-${d.session.code}.pdf` }, 'Télécharger le PDF')) : null));
+        d.feuille ? h('p', { id: 'etat-feuille' }, puce(d.feuille.etat === 'archivee' ? 'ok' : d.feuille.etat === 'echec' ? 'err' : 'att', d.feuille.etat === 'archivee' ? 'Dernière feuille archivée dans Drive (PDF)' : d.feuille.etat === 'echec' ? 'Dernière feuille NON archivée : nouvel essai automatique' : 'Archivage en attente'), ' ', puce(d.feuille.definitive ? 'ok' : 'att', d.feuille.definitive ? 'Définitive' : 'Provisoire'), ` ${d.feuille.nom || d.feuille.empreinte.slice(0, 12)}`) : h('p', { class: 'note' }, 'Aucune feuille produite.'),
+        h('div', { class: 'ligne' }, h('button', { id: 'feuille', onclick: agir(async () => { const r = await appel('feuille', { sessionRecordId: sid }); const octets = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)); lienPdf = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })); nomPdf = r.nom; avis = r.definitive ? '' : 'Feuille PROVISOIRE : ' + r.raisons.join(' ; '); dernier = ''; await dessiner(); if (r.etat !== 'archivee') throw new Error('Feuille produite mais NON archivée : ' + (r.erreur || r.etat)); }) }, 'Produire et archiver la feuille'),
+          h('button', { class: 'sec', id: 'controle', onclick: agir(async () => { const r = await appel('controle', { sessionRecordId: sid }); const dr = r.drive; avis = (r.definitive ? 'Contrôles conformes.' : 'Écarts : ' + r.raisons.join(' ; ') + '.') + (dr.erreur ? ' Drive injoignable.' : ` Drive : ${dr.controles} fichiers vérifiés, ${dr.absents} absent(s), ${dr.differents} différent(s), ${dr.doubles} en double.`); dernier = ''; await dessiner(); }) }, 'Contrôler l’intégrité')),
+        avis ? h('p', { class: 'note', id: 'avis' }, avis) : null,
+        lienPdf ? h('p', {}, h('a', { href: lienPdf, download: nomPdf }, 'Télécharger le PDF')) : null));
   }
 
   function demanderRefus(presence, p) {
