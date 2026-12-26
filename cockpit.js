@@ -50,10 +50,54 @@
           await ouvrirSession(r.session);
         }) }, 'Créer la session sans devis'));
     }) }, 'Session complète sans devis');
-    app.replaceChildren(veille, h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions de recette'), commerce, gestion, documents, qualite),
-      h('div', { class: 'liste' }, sessions.map(s => h('button', { onclick: () => ouvrirSession(s.id) }, h('span', {}, `${s.code} · ${s.lieu || ''}`), h('span', {}, `${s.inscrits} inscrit(s)`))))),
+    const pilotage = h('button', { id: 'pilotage', onclick: agir(() => ouvrirPilotage('' + new Date().getFullYear())) }, 'Pilotage');
+    const tableau = await appel('c_cockpit');
+    app.replaceChildren(veille, carteAFaire(tableau, { commerce, qualite }), h('div', { class: 'card', id: 'carte-sessions' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions'), pilotage, commerce, gestion, documents, qualite),
+      listeSessions(tableau.sessions)),
       h('div', { class: 'card' }, h('h2', {}, 'Nouvelle session fictive'), h('div', { class: 'ligne' }, lieu, date,
         h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer')), ouvrirLibre, sansDevis), message);
+  }
+
+  const fr = d => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—');
+  const euros = v => Number(v || 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const tuile = (libelle, valeur, note) => h('div', { class: 'bloc' }, h('p', { class: 'note' }, libelle), h('strong', {}, valeur), note ? h('p', { class: 'note' }, note) : null);
+  function carteAFaire(t, boutons) {
+    const x = t.tuiles, aller = a => () => {
+      if (a.session) return ouvrirSession(a.session);
+      if (a.ecran === 'commerce') return boutons.commerce.click();
+      if (a.ecran === 'adr') return window.bsmAdr({ h, appel, agir, alea, app, message, dire, puce, retour: accueil });
+      document.getElementById('carte-sessions').scrollIntoView();
+    };
+    return h('div', { class: 'card', id: 'a-faire' }, h('h2', {}, 'À faire maintenant'),
+      t.afaire.length ? t.afaire.map(a => h('div', { class: 'ligne entre element' }, h('span', {}, puce(a.niveau, a.titre), ' ', a.detail), h('button', { class: 'sec', onclick: aller(a) }, a.action))) : h('p', { class: 'note' }, 'Rien d’urgent.'),
+      h('div', { class: 'ligne' }, tuile('CA facturé (année)', euros(x.facture), 'encaissé ' + euros(x.encaisse)), tuile('Reste à encaisser', euros(x.reste), x.retard ? 'dont en retard ' + euros(x.retard) : ''),
+        tuile('Devis en attente', String(x.devisAttente), x.conversion === null ? '' : 'conversion ' + x.conversion + ' %'), tuile('Sessions à préparer', String(x.aPreparer)), tuile('À clôturer', String(x.aCloturer)), tuile('Réalisées (année)', String(x.realisees), x.heures + ' h')));
+  }
+  function listeSessions(sessions) {
+    const groupes = [['maintenant', 'À clôturer / à traiter maintenant'], ['historique', 'À clôturer — dossiers historiques (statut Réalisée, clôture non enregistrée)'], ['venir', 'À venir / à préparer'], ['fin', 'Terminées / clôturées / archivées']];
+    const zone = h('div', {}), recherche = h('input', { type: 'search', id: 'sessions-recherche', placeholder: 'Rechercher une session, un client, un programme', 'aria-label': 'Rechercher' });
+    const dessinerListe = () => {
+      const t = recherche.value.trim().toLowerCase();
+      zone.replaceChildren(...groupes.map(([cle, titre]) => {
+        const l = sessions.filter(s => s.groupe === cle && (!t || [s.code, s.client, s.programme, s.lieu, s.statut].join(' ').toLowerCase().includes(t)));
+        if (cle === 'fin') l.reverse();
+        return l.length ? h('details', cle === 'fin' && !t ? {} : { open: true }, h('summary', {}, `${titre} (${l.length})`), h('div', { class: 'liste' }, l.map(s => h('button', { onclick: () => ouvrirSession(s.id) },
+          h('span', {}, `${s.code} · ${s.client || s.lieu || ''}${s.programme ? ' · ' + s.programme : ''}`), h('span', {}, `${fr(s.debut)} · ${s.cloturee ? 'Clôturée' : s.archivee ? 'Archivée' : s.statut || '—'} · ${s.inscrits} inscrit(s)${s.preparation === null ? '' : ' · prêt à ' + s.preparation + ' %'}`))))) : null;
+      }).filter(Boolean));
+    };
+    recherche.addEventListener('input', dessinerListe); dessinerListe();
+    return h('div', {}, recherche, zone);
+  }
+  async function ouvrirPilotage(annee) {
+    clearInterval(minuteur);
+    const p = await appel('c_pilotage', { annee });
+    const choix = h('select', { id: 'pilotage-annee', 'aria-label': 'Année' }, p.annees.map(a => h('option', { value: a }, a)), h('option', { value: '' }, 'Toutes les années'));
+    choix.value = annee; choix.addEventListener('change', () => ouvrirPilotage(choix.value).catch(e => dire(e.message, true)));
+    app.replaceChildren(h('div', { class: 'card', id: 'carte-pilotage' }, h('button', { class: 'sec', id: 'retour-pilotage', onclick: accueil }, '← Sessions'), h('h1', {}, 'Pilotage'), message, choix,
+      h('div', { class: 'ligne' }, tuile('CA facturé', euros(p.facture)), tuile('CA encaissé', euros(p.encaisse)), tuile('Reste à encaisser', euros(p.reste)), tuile('CA prévisionnel (devis acceptés)', euros(p.previsionnel)), tuile('CA formation', euros(p.formation)), tuile('CA conseil', euros(p.conseil))),
+      h('h2', {}, 'Activité'), h('div', { class: 'ligne' }, tuile('Sessions réalisées', String(p.realisees), `${p.formations} formation(s), ${p.conseils} conseil(s)`), tuile('Heures de formation', p.heures + ' h'), tuile('À venir', String(p.aVenir), `${p.formationsAVenir} formation(s), ${p.heuresAVenir} h`)),
+      h('h2', {}, 'CA facturé par mois'), h('table', {}, p.mois.filter(m => m.facture).map(m => h('tr', {}, h('td', {}, ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'][m.mois - 1]), h('td', {}, euros(m.facture)))))));
+    dire('');
   }
 
   function montrerAlertes(zone, r) {

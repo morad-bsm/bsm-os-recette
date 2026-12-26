@@ -80,12 +80,13 @@
         lignes.push(x); zone.append(bloc);
       };
       (dv ? dv.lignes : [{}]).forEach(ajouter);
-      const corps = () => ({ recordId: dv?.recordId, clientId: client.value, datePrestation: date.value, lieuFormation: lieu.value, commentaire: com.value,
+      const validite = saisie({ type: 'date', 'aria-label': 'Valide jusqu’au', id: 'dv-validite' }, dv?.validite || '');
+      const corps = () => ({ validite: validite.value, recordId: dv?.recordId, clientId: client.value, datePrestation: date.value, lieuFormation: lieu.value, commentaire: com.value,
         lines: lignes.map(x => ({ recordId: x.recordId, nature: x.nature.value, designation: x.designation.value, quantite: Number(x.quantite.value), prix: Number(x.prix.value), remise: Number(x.remise.value),
           versionRecordId: x.nature.value === 'Formation' ? x.version.value : '' })) });
       dire('');
       afficher(carte(h('button', { class: 'sec', onclick: agir(accueil) }, '← Commercial'), h('h1', {}, dv ? 'Modifier ' + dv.id : 'Nouveau devis'), message,
-        champ('Client', client), champ('Date de prestation', date), champ('Lieu', lieu), com, zone,
+        champ('Valide jusqu’au', validite), champ('Client', client), champ('Date de prestation', date), champ('Lieu', lieu), com, zone,
         h('div', { class: 'ligne' }, h('button', { class: 'sec', id: 'ajouter-ligne', onclick: () => ajouter() }, 'Ajouter une ligne'),
           bouton('Enregistrer le devis', async () => { const r = await action(dv ? 'devis_modifier' : 'devis_creer', corps()); await dossier(r.recordId); }, { id: 'enregistrer-devis' })),
         h('details', { id: 'programme-fictif' }, h('summary', {}, 'Créer un programme fictif de 14 h'), bouton('Créer', async () => {
@@ -123,7 +124,7 @@
           dv.statut === 'Brouillon' ? [bouton('Modifier', () => devisForm({ dv, clientId: c.recordId }), { class: 'sec', id: 'modifier' }), bouton('Consigner l’envoi (simulé)', () => faire('devis_statut', { recordId: id, statut: 'Envoyé' }), { id: 'devis-envoye' })] : null,
           ['Envoyé', 'Accepté'].includes(dv.statut) && !doc ? bouton('Produire le PDF', pdf) : null,
           doc && doc.statut !== 'SIGNE' && ['Envoyé', 'Accepté'].includes(dv.statut) ? bouton('Enregistrer le devis signé (simulé)', () => faire('devis_signe', { quoteRecordId: id }), { id: 'devis-signe' }) : null,
-          dv.statut === 'Envoyé' ? [bouton('Refusé', () => faire('devis_statut', { recordId: id, statut: 'Refusé' }), { class: 'sec' }), bouton('Expiré', () => faire('devis_statut', { recordId: id, statut: 'Expiré' }), { class: 'sec' })] : null,
+          dv.statut === 'Envoyé' ? [bouton('Refusé', () => faire('devis_statut', { recordId: id, statut: 'Refusé' }), { class: 'sec' }), bouton('Expiré', () => faire('devis_statut', { recordId: id, statut: 'Expiré' }), { class: 'sec' }), bouton('Accepté (sans signature)', () => faire('devis_statut', { recordId: id, statut: 'Accepté' }), { class: 'sec', id: 'devis-accepte' })] : null,
           bouton('Dupliquer (révision)', async () => { const r = await action('devis_dupliquer', { recordId: id }); await dossier(r.recordId); }, { class: 'sec', id: 'dupliquer' })),
         doc && doc.statut !== 'SIGNE' && ['Envoyé', 'Accepté'].includes(dv.statut) ? signature(doc.recordId) : null);
 

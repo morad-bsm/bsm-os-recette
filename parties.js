@@ -51,23 +51,10 @@
         h('details', {}, h('summary', {}, 'Ajouter un interlocuteur'), Object.values(f), h('button', { class: 'sec', id: 'ajouter-interlocuteur', onclick: agir(() => action('p_interlocuteur', Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x.value])))) }, 'Ajouter')));
     }
 
-    function registre(e) {
-      const formulaire = a => {
-        const zone = (v, l) => { const x = h('textarea', { rows: 2, placeholder: l, 'aria-label': l }); x.value = v || ''; return x; };
-        const date = h('input', { type: 'date', 'aria-label': 'Date de réception' }); date.value = a.date || new Date().toLocaleDateString('sv');
-        const res = h('input', { type: 'date', 'aria-label': 'Date de résolution' }); res.value = a.resolution || '';
-        const opt = l => l.map(v => [v, v]);
-        const type = liste(h, '', opt(['Aléa', 'Difficulté', 'Réclamation']), a.type || 'Aléa'), nature = liste(h, '', opt(['Matériel', 'Organisationnel', 'Autre']), a.nature || 'Organisationnel'), suivi = liste(h, '', opt(['À surveiller', 'Résolu']), a.suivi || 'À surveiller');
-        type.className = 'adr-type'; suivi.className = 'adr-suivi';
-        const objet = zone(a.objet, 'Objet (obligatoire)'), mesure = zone(a.mesure, 'Mesure d’amélioration'), resultat = zone(a.resultat, 'Résultat'); objet.className = 'adr-objet';
-        const corps = () => ({ id: a.id, date: date.value, type: type.value, nature: nature.value, suivi: suivi.value, resolution: res.value, objet: objet.value, mesure: mesure.value, resultat: resultat.value });
-        return h('div', {}, champ(h, 'Reçu le', date), champ(h, 'Type', type), champ(h, 'Nature', nature), objet, mesure, resultat, champ(h, 'Suivi', suivi), champ(h, 'Résolu le', res),
-          h('div', { class: 'ligne' }, h('button', { class: a.id ? 'sec' : 'adr-creer', onclick: agir(() => action('p_adr', corps())) }, a.id ? 'Mettre à jour' : 'Consigner'),
-            a.id ? h('button', { class: 'sec', onclick: agir(() => action('p_adr', { id: a.id, archiver: true })) }, 'Archiver') : null));
-      };
+    function registre(e) {   // fiches de la session ; la saisie complète se fait dans le registre
       return h('div', { class: 'card' }, h('h2', {}, 'Aléas, difficultés, réclamations (ADR)'),
-        e.adr.map(a => h('details', { class: 'bloc' }, h('summary', {}, `${a.code} · ${a.type} · ${a.objet} `, puce(a.suivi === 'Résolu' ? 'ok' : 'att', a.suivi)), formulaire(a))),
-        h('details', { id: 'adr-nouveau' }, h('summary', {}, 'Consigner un ADR'), formulaire({})));
+        e.adr.map(a => h('p', {}, `${a.code} · ${a.type} · ${a.objet} `, puce(a.suivi === 'Résolu' ? 'ok' : 'att', a.suivi))),
+        h('button', { class: 'sec', id: 'adr-ouvrir', onclick: agir(() => window.bsmAdr({ ...o, session: sid, retour: () => window.bsmParties(sid, o) })) }, 'Ouvrir le registre ADR'));
     }
 
     async function dessiner() {
@@ -83,6 +70,48 @@
     }
     dire('');
     await dessiner().catch(e => dire(e.message, true));
+  };
+
+  /* Registre ADR : création avec ou sans session, filtres année / état / texte, indicateurs, historique, archivage. */
+  window.bsmAdr = async function (o) {
+    const { h, appel, agir, alea, app, message, dire, puce, retour } = o, filtres = o.filtres || { annee: '', suivi: '', texte: '' };
+    const d = await appel('p_adr_liste', {});
+    const recharger = extra => window.bsmAdr({ ...o, filtres, ...extra });
+    const envoyer = async (nom, input) => { await appel(nom, { reqId: 'PF-' + alea(), input }); await recharger(); };
+    const voulu = d.adr.filter(a => (!filtres.annee || String(a.date).startsWith(filtres.annee)) && (!filtres.suivi || a.suivi === filtres.suivi) && (!o.session || a.session === o.session)
+      && (!filtres.texte || [a.code, a.type, a.objet, a.clientNom, a.clientLibre, a.programmeNom, a.programmeLibre, a.lieu].join(' ').toLowerCase().includes(filtres.texte.toLowerCase())));
+    const delais = voulu.filter(a => a.resolution && a.date).map(a => (Date.parse(a.resolution) - Date.parse(a.date)) / 86400000);
+    const sel = (id, choix, valeur) => liste(h, id, choix, valeur);
+    const formulaire = a => {
+      const saisie = (type, v, l, cls) => { const x = h('input', { type, placeholder: l, 'aria-label': l, class: cls || '' }); x.value = v || ''; return x; };
+      const zone = (v, l, cls) => { const x = h('textarea', { rows: 2, placeholder: l, 'aria-label': l, class: cls || '' }); x.value = v || ''; return x; };
+      const opt = l => l.map(v => [v, v]), lies = (l, vide) => [['', vide]].concat(l.map(x => [x.id, x.nom || '—']));
+      const c = { date: saisie('date', a.date || new Date().toLocaleDateString('sv'), 'Date'), type: sel('', opt(['Aléa', 'Difficulté', 'Réclamation']), a.type || 'Difficulté'),
+        nature: sel('', opt(['Matériel', 'Organisationnel', 'Autre']), a.nature || 'Organisationnel'), objet: zone(a.objet, 'Objet (obligatoire)', 'adr-objet'),
+        lieu: saisie('text', a.lieu, 'Lieu'), intervenant: saisie('text', a.intervenant, 'Intervenant'),
+        sessionRecordId: sel('', lies(d.sessions, '— hors session —'), a.session || o.session || ''), clientRecordId: sel('', lies(d.clients, '— client : saisie libre —'), a.clientId), clientLibelle: saisie('text', a.clientLibre, 'Client (libre)'),
+        programmeRecordId: sel('', lies(d.programmes, '— programme : saisie libre —'), a.programmeId), programmeLibelle: saisie('text', a.programmeLibre, 'Programme (libre)'),
+        mesure: zone(a.mesure, 'Mesure d’amélioration'), resultat: zone(a.resultat, 'Résultat'), suivi: sel('', opt(['À surveiller', 'Résolu']), a.suivi || 'À surveiller'),
+        dateResolution: saisie('date', a.resolution, 'Résolu le'), preuve: saisie('text', a.preuve, 'Preuve (lien)'), notes: zone(a.notes, 'Notes') };
+      c.type.className = 'adr-type'; c.suivi.className = 'adr-suivi';
+      const libelles = { date: 'Date', type: 'Type', nature: 'Nature', sessionRecordId: 'Session', suivi: 'Suivi', dateResolution: 'Résolu le' };
+      return h('div', {}, Object.entries(c).map(([k, x]) => (libelles[k] ? champ(h, libelles[k], x) : x)),
+        h('div', { class: 'ligne' }, h('button', { class: a.id ? 'sec' : 'adr-creer', onclick: agir(() => envoyer('p_adr_sauver', { recordId: a.id, ...Object.fromEntries(Object.entries(c).map(([k, x]) => [k, x.value])) })) }, a.id ? 'Mettre à jour' : 'Consigner'),
+          a.id ? h('button', { class: 'sec', onclick: agir(async () => { if (confirm('Archiver cet ADR sans supprimer son historique ni ses preuves ?')) await envoyer('p_adr_archiver', { recordId: a.id }); }) }, 'Archiver') : null));
+    };
+    const annees = [...new Set(d.adr.map(a => String(a.date).slice(0, 4)).filter(Boolean))].sort().reverse();
+    const fa = sel('adr-annee', [['', 'Année : toutes']].concat(annees.map(x => [x, x])), filtres.annee), fe = sel('adr-etat', [['', 'État : tous'], ['À surveiller', 'À surveiller'], ['Résolu', 'Résolu']], filtres.suivi);
+    const ft = h('input', { type: 'search', id: 'adr-recherche', placeholder: 'Rechercher', 'aria-label': 'Rechercher' }); ft.value = filtres.texte;
+    fa.onchange = () => recharger({ filtres: { ...filtres, annee: fa.value } }); fe.onchange = () => recharger({ filtres: { ...filtres, suivi: fe.value } }); ft.onchange = () => recharger({ filtres: { ...filtres, texte: ft.value } });
+    const compte = t => voulu.filter(a => a.type === t).length;
+    dire('');
+    app.replaceChildren(
+      h('div', { class: 'card' }, h('button', { class: 'sec', id: 'retour-adr', onclick: retour }, '← Retour'), h('h1', {}, 'Registre ADR'), message, h('div', { class: 'ligne' }, fa, fe, ft),
+        h('p', {}, `${voulu.length} fiche(s) · ${voulu.filter(a => a.suivi !== 'Résolu').length} à surveiller · ${voulu.filter(a => a.suivi === 'Résolu').length} résolue(s) · délai moyen de résolution ${delais.length ? Math.round(delais.reduce((x, y) => x + y, 0) / delais.length) + ' j' : '—'}`),
+        h('p', { class: 'note' }, `Aléas ${compte('Aléa')} · Difficultés ${compte('Difficulté')} · Réclamations ${compte('Réclamation')}`)),
+      h('div', { class: 'card' }, h('details', { id: 'adr-nouveau' }, h('summary', {}, 'Consigner un ADR'), formulaire({})),
+        voulu.map(a => h('details', { class: 'bloc' }, h('summary', {}, `${a.code} · ${a.date ? fr(a.date) : ''} · ${a.type} · ${a.objet} `, puce(a.suivi === 'Résolu' ? 'ok' : 'att', a.suivi)), formulaire(a),
+          h('p', { class: 'note' }, a.historique.map(x => `${fr(x.date)} : ${x.action} — ${x.detail}`).join(' · '))))));
   };
 
   // CSV lisible par un tableur ; une cellule commençant par = + - @ est neutralisée.
@@ -113,6 +142,6 @@
       h('div', { class: 'card', id: 'qualite-parties' }, h('h2', {}, 'Donneurs d’ordre et financeurs'), h('p', {}, `${p.recus}/${p.attendus} reçu(s) · retour ${pct(p.taux)} · satisfaction ${n100(p.sur100)} `, puce(p.rappels ? 'err' : 'ok', `${p.rappels} rappel(s) dû(s)`)),
         p.liste.map(x => h('button', { class: 'sec plein', onclick: () => ouvrir(x.session) }, h('span', {}, `${x.code} · ${x.libelle} · ${x.contact || 'interlocuteur à désigner'} · `),
           h('span', {}, x.recu ? 'Reçu' : x.rappelDu ? 'Rappel dû' : x.envoye ? 'Envoyé le ' + fr(x.envoye) : 'À envoyer')))),
-      h('div', { class: 'card', id: 'qualite-adr' }, h('h2', {}, 'ADR'), q.adr.length ? q.adr.map(a => h('button', { class: 'sec plein', onclick: () => ouvrir(a.session) }, h('span', {}, `${a.code} · ${a.sessionCode} · ${a.type} · ${a.objet} `), puce(a.suivi === 'Résolu' ? 'ok' : 'att', a.suivi))) : h('p', { class: 'note' }, 'Aucune fiche.')));
+      h('div', { class: 'card', id: 'qualite-adr' }, h('h2', {}, 'ADR'), h('button', { id: 'registre-adr', onclick: () => window.bsmAdr({ ...o, retour: () => window.bsmQualite(o) }).catch(e => dire(e.message, true)) }, 'Ouvrir le registre ADR'), q.adr.length ? q.adr.map(a => h('button', { class: 'sec plein', onclick: () => ouvrir(a.session) }, h('span', {}, `${a.code} · ${a.sessionCode} · ${a.type} · ${a.objet} `), puce(a.suivi === 'Résolu' ? 'ok' : 'att', a.suivi))) : h('p', { class: 'note' }, 'Aucune fiche.')));
   };
 })();

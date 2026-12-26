@@ -95,6 +95,12 @@
             h('button', { class: 'sec', id: 'g-ajouter-adresse', onclick: () => ajouterAdresse(adresses.length ? {} : { label: 'Siège', adresse: c.adresse, cp: c.cp, ville: c.ville }) }, 'Ajouter une adresse'),
             bouton('Enregistrer les adresses', () => faire('adresses', { clientRecordId: id, addresses: adresses.map(a => a.valeurs()) }), { id: 'g-enregistrer-adresses' })))),
         carte(h('h2', {}, `Contacts (${d.contacts.length})`), contacts, replier('Ajouter un contact', { id: 'g-nouveau-contact' }, nouveau.el, bouton('Ajouter', () => faire('contact_creer', nouveau.valeurs()), { id: 'g-ajouter-contact' }))),
+        carte(h('h2', {}, `Participants (${d.participants.length})`), d.participants.length ? d.participants.map(p => {
+          const s = (v, l) => h('input', { value: v, placeholder: l, 'aria-label': l });
+          const nom = s(p.nom, 'Nom'), prenom = s(p.prenom, 'Prénom'), email = s(p.email, 'Courriel'), fonction = s(p.fonction, 'Fonction');
+          return h('details', { class: 'bloc' }, h('summary', {}, `${p.prenom} ${p.nom}${p.fonction ? ' · ' + p.fonction : ''}`), nom, prenom, email, fonction,
+            bouton('Enregistrer', () => faire('participant_modifier', { recordId: p.recordId, revision: p.revision, fields: { fldSE8FAoPr33rOqJ: nom.value, fldHlmwkgIxjmLkEx: prenom.value, fldDSLd1sH1DBWEX5: email.value, fldRfXxJNXyjsBteI: fonction.value } }), { class: 'sec' }));
+        }) : h('p', { class: 'note' }, 'Aucun participant.')),
         liste('Devis', d.devis, x => h('p', { class: 'element' }, `${x.code} · ${fr(x.date)} · ${eur(x.montant)} `, puce('', x.statut), x.archive ? puce('att', 'Archivé') : null)),
         liste('Sessions', d.sessions, x => h('p', { class: 'element' }, `${x.code} · ${fr(x.debut)} · ${x.lieu} `, puce('', x.cloturee ? 'Clôturée' : x.statut), ' ', ouvrir ? bouton('Ouvrir', () => ouvrir(x.recordId), { class: 'sec' }) : null)),
         liste('Factures', d.factures, x => h('p', { class: 'element' }, `${x.code} · ${x.type} · ${fr(x.date)} · ${eur(x.ttc)} `, puce('', x.statut))),

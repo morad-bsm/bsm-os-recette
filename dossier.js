@@ -125,12 +125,17 @@
           d.existants.length ? volet('v-existant', 'Inscrire une personne déjà connue', h('div', { class: 'ligne' }, connu, bouton('Inscrire', () => faire('participant_existant', { participantRecordId: connu.value }, 'Participant inscrit.'), { id: 'e-inscrire' }))) : null]);
 
       // Fiche de session
+      const zoneTexte = (id, v) => { const x = document.createElement('textarea'); x.id = id; x.rows = 3; x.value = v || ''; return x; };
       const f = d.fiche || {}, c = d.choix;
       const fi = { dateDebut: saisie({ type: 'date', id: 'f-debut' }, f.dateDebut), dateFin: saisie({ type: 'date', id: 'f-fin' }, f.dateFin), duree: saisie({ type: 'number', min: '0', step: '0.5', id: 'f-duree' }, f.duree),
         modalite: choix([['', '—'], ...c.modalite.map(x => [x, x])], f.modalite, { id: 'f-modalite' }), lieu: saisie({ id: 'f-lieu' }, f.lieu), ville: saisie({ id: 'f-ville' }, f.ville),
         financeur: choix([['', '—'], ...c.financeur.map(x => [x, x])], f.financeur, { id: 'f-financeur' }), opco: saisie({ id: 'f-opco' }, f.opco),
-        bpf: choix([['', '—'], ...c.bpf.map(x => [x, x])], f.bpf, { id: 'f-bpf' }), sousTraitance: choix([['', '—'], ...c.sousTraitance.map(x => [x, x])], f.sousTraitance, { id: 'f-st' }) };
-      const libelles = { dateDebut: 'Date de début', dateFin: 'Date de fin', duree: 'Durée (heures)', modalite: 'Modalité', lieu: 'Lieu', ville: 'Ville', financeur: 'Type de financeur', opco: 'OPCO', bpf: 'Objectif BPF', sousTraitance: 'Sous-traitance' };
+        bpf: choix([['', '—'], ...c.bpf.map(x => [x, x])], f.bpf, { id: 'f-bpf' }), sousTraitance: choix([['', '—'], ...c.sousTraitance.map(x => [x, x])], f.sousTraitance, { id: 'f-st' }),
+        statut: choix([['', '—'], ...c.statut.map(x => [x, x])], f.statut, { id: 'f-statut' }), departement: saisie({ id: 'f-departement' }, f.departement),
+        referent: choix([['', '—'], ...d.contacts.map(x => [x.id, `${x.prenom} ${x.nom}`])], f.referent, { id: 'f-referent' }),
+        analyse: zoneTexte('f-analyse', f.analyse), adaptations: zoneTexte('f-adaptations', f.adaptations), notes: zoneTexte('f-notes', f.notes) };
+      const libelles = { dateDebut: 'Date de début', dateFin: 'Date de fin', duree: 'Durée (heures)', modalite: 'Modalité', lieu: 'Lieu', ville: 'Ville', financeur: 'Type de financeur', opco: 'OPCO', bpf: 'Objectif BPF', sousTraitance: 'Sous-traitance',
+        statut: 'Statut', departement: 'Département', referent: 'Contact référent', analyse: 'Analyse du besoin', adaptations: 'Adaptations réalisées', notes: 'Notes de bilan' };
       const ficheSession = fige || !d.fiche ? null : carte(volet('v-fiche', 'Fiche de la session', Object.entries(fi).map(([k, x]) => champ(libelles[k], x)),
         bouton('Enregistrer la fiche', () => faire('fiche', { revision: f.revision, ...valeurs(fi) }), { id: 'f-enregistrer' })));
 
@@ -200,7 +205,7 @@
 
       app.replaceChildren(...[carte(h('button', { class: 'sec', id: 'o-retour', onclick: retour }, '← Session'), h('h1', {}, s.code),
         h('p', {}, `${s.lieu || ''} · ${fr(s.debut)}${s.fin && s.fin !== s.debut ? ' au ' + fr(s.fin) : ''} `, s.statut ? puce('', s.statut) : null, s.cloturee ? puce('ok', 'Clôturée') : null, s.archivee ? puce('att', 'Archivée') : null), message),
-        participants, ficheSession, horaires, contacts, formateur, ressources, documents, fin].filter(Boolean));
+        s.conseil ? carte(h('p', { class: 'note' }, 'Prestation de conseil : devis, convention, facture et preuves. Pas de participants, d’horaires ni de questionnaires.')) : participants, ficheSession, s.conseil ? null : horaires, contacts, s.conseil ? null : formateur, ressources, documents, fin].filter(Boolean));
     }
 
     const dessiner = () => (sid ? session() : bibliotheque());
