@@ -28,7 +28,7 @@
     const { sessions } = await appel('sessions');
     const veille = h('div', { class: 'card', id: 'veille' }); montrerAlertes(veille, await appel('alertes'));
     const lieu = champ('lieu', { placeholder: 'Lieu fictif' }, 'Salle de recette'), date = champ('date', { type: 'date' }, new Date().toLocaleDateString('sv'));
-    const qualite = h('button', { id: 'qualite', onclick: agir(() => window.bsmQualite({ h, appel, app, message, dire, puce, retour: accueil,
+    const qualite = h('button', { id: 'qualite', onclick: agir(() => window.bsmQualite({ h, appel, agir, alea, app, message, dire, puce, retour: accueil,
       ouvrir: sid => window.bsmParties(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }) }) })) }, 'Suivi qualité');
     const commerce = h('button', { id: 'commerce', onclick: agir(() => window.bsmCommerce({ h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Commercial et facturation');
     const gestion = h('button', { id: 'crm', onclick: agir(() => window.bsmCrm({ h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Clients et catalogue');
