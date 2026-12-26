@@ -25,8 +25,8 @@
 
   async function accueil() {
     courant = null; lienPdf = null; clearInterval(minuteur);
-    const { sessions } = await appel('sessions');
-    const veille = h('div', { class: 'card', id: 'veille' }); montrerAlertes(veille, await appel('alertes'));
+    const [alertes, tableau] = await Promise.all([appel('alertes'), appel('c_cockpit')]);
+    const veille = h('div', { class: 'card', id: 'veille' }); montrerAlertes(veille, alertes);
     const lieu = champ('lieu', { placeholder: 'Lieu fictif' }, 'Salle de recette'), date = champ('date', { type: 'date' }, new Date().toLocaleDateString('sv'));
     const qualite = h('button', { id: 'qualite', onclick: agir(() => window.bsmQualite({ h, appel, agir, alea, app, message, dire, puce, retour: accueil,
       ouvrir: sid => window.bsmParties(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }) }) })) }, 'Suivi qualité');
@@ -51,7 +51,6 @@
         }) }, 'Créer la session sans devis'));
     }) }, 'Session complète sans devis');
     const pilotage = h('button', { id: 'pilotage', onclick: agir(() => ouvrirPilotage('' + new Date().getFullYear())) }, 'Pilotage');
-    const tableau = await appel('c_cockpit');
     const barre = h('div', { class: 'ligne entre', id: 'barre-compte' }, h('span', { class: 'note' }, moi ? `${moi.nom} · ${window.bsmRole(moi.role)}` : ''), h('span', { class: 'ligne' },
       moi && moi.role === 'administrateur' ? h('button', { class: 'sec', id: 'comptes', onclick: agir(() => window.bsmComptes({ h, appel, agir, app, message, dire, puce, retour: accueil })) }, 'Comptes') : null,
       moi && !moi.amorcage ? h('button', { class: 'sec', id: 'deconnexion', onclick: agir(quitter) }, 'Se déconnecter') : null));
