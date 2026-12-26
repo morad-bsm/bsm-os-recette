@@ -33,10 +33,27 @@
     const commerce = h('button', { id: 'commerce', onclick: agir(() => window.bsmCommerce({ h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Commercial et facturation');
     const gestion = h('button', { id: 'crm', onclick: agir(() => window.bsmCrm({ h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Clients et catalogue');
     const documents = h('button', { id: 'bibliotheque', class: 'sec', onclick: agir(() => window.bsmDossier(null, { h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Documents');
+    const sansDevis = h('div', { id: 'sans-devis' });
+    const ouvrirLibre = h('button', { id: 'nouvelle-libre', class: 'sec', onclick: agir(async () => {
+      const c = await appel('session_choix');
+      const liste = (id, choix, vide) => h('select', { id }, vide ? h('option', { value: '' }, vide) : null, choix.map(x => h('option', { value: x.id ?? x }, x.nom ?? x)));
+      const ligne = (libelle, x) => h('label', { class: 'note-ligne' }, h('span', {}, libelle), x);
+      const nature = liste('l-nature', ['Formation', 'Conseil']), client = liste('l-client', c.clients, '— client —'), version = liste('l-version', c.versions, '— programme —');
+      const designation = h('input', { id: 'l-designation' }), debut = h('input', { id: 'l-debut', type: 'date' }), fin = h('input', { id: 'l-fin', type: 'date' }), duree = h('input', { id: 'l-duree', type: 'number', min: '0', step: '0.5' }), montant = h('input', { id: 'l-montant', type: 'number', min: '0', step: '0.01' }), lieuL = h('input', { id: 'l-lieu' });
+      const modalite = liste('l-modalite', ['Présentiel', 'Distanciel', 'Hybride']), financeur = liste('l-financeur', c.financeurs), objectif = liste('l-objectif', c.objectifsBpf), sous = liste('l-sous', c.sousTraitance);
+      objectif.value = c.objectifsBpf[3];
+      const deFormation = h('div', {}, ligne('Programme', version), ligne('Financeur', financeur), ligne('Objectif BPF', objectif), ligne('Sous-traitance', sous)), deConseil = h('div', { hidden: 'hidden' }, ligne('Intitulé du conseil', designation));
+      nature.addEventListener('change', () => { const conseil = nature.value === 'Conseil'; deFormation.hidden = conseil; deConseil.hidden = !conseil; });
+      sansDevis.replaceChildren(ligne('Nature', nature), ligne('Client', client), deFormation, deConseil, ligne('Début', debut), ligne('Fin', fin), ligne('Durée (h)', duree), ligne('Mode', modalite), ligne('Lieu', lieuL), ligne('Montant HT', montant),
+        h('button', { id: 'creer-libre', onclick: agir(async () => {
+          const r = await ecrire('session_creer', { nature: nature.value, client: client.value, version: version.value, designation: designation.value, date: debut.value, dateFin: fin.value, duree: duree.value, modalite: modalite.value, lieu: lieuL.value, montant: montant.value, financeur: financeur.value, objectifBpf: objectif.value, sousTraitance: sous.value });
+          await ouvrirSession(r.session);
+        }) }, 'Créer la session sans devis'));
+    }) }, 'Session complète sans devis');
     app.replaceChildren(veille, h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions de recette'), commerce, gestion, documents, qualite),
       h('div', { class: 'liste' }, sessions.map(s => h('button', { onclick: () => ouvrirSession(s.id) }, h('span', {}, `${s.code} · ${s.lieu || ''}`), h('span', {}, `${s.inscrits} inscrit(s)`))))),
       h('div', { class: 'card' }, h('h2', {}, 'Nouvelle session fictive'), h('div', { class: 'ligne' }, lieu, date,
-        h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer'))), message);
+        h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer')), ouvrirLibre, sansDevis), message);
   }
 
   function montrerAlertes(zone, r) {

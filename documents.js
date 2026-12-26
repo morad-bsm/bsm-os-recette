@@ -1,7 +1,7 @@
 // Documents d'une session : fiche, objectifs atteints, génération, PDF (recette). Aucun envoi.
 window.bsmDocuments = async function (sid, o) {
   const { h, appel, agir, alea, app, dire, puce, retour } = o;
-  const NOM = { convocation: 'Convocations', attestation_presence: 'Attestations de présence', attestation_fin: 'Attestations de fin de formation', mission: 'Ordre de mission' };
+  const NOM = { programme: 'Programme de formation (client)', kit: 'Kit formateur', ressources: 'Bordereau des ressources', convocation: 'Convocations', attestation_presence: 'Attestations de présence', attestation_fin: 'Attestations de fin de formation', mission: 'Ordre de mission' };
   const ecrire = (nom, input) => appel(nom, { reqId: 'PF-' + alea(), sessionRecordId: sid, input: { sessionRecordId: sid, ...input } });
 
   async function voir(doc) {
