@@ -30,7 +30,8 @@
     const lieu = champ('lieu', { placeholder: 'Lieu fictif' }, 'Salle de recette'), date = champ('date', { type: 'date' }, new Date().toLocaleDateString('sv'));
     const qualite = h('button', { id: 'qualite', onclick: agir(() => window.bsmQualite({ h, appel, app, message, dire, puce, retour: accueil,
       ouvrir: sid => window.bsmParties(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }) }) })) }, 'Suivi qualité');
-    app.replaceChildren(veille, h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions de recette'), qualite),
+    const commerce = h('button', { id: 'commerce', onclick: agir(() => window.bsmCommerce({ h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Commercial et facturation');
+    app.replaceChildren(veille, h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions de recette'), commerce, qualite),
       h('div', { class: 'liste' }, sessions.map(s => h('button', { onclick: () => ouvrirSession(s.id) }, h('span', {}, `${s.code} · ${s.lieu || ''}`), h('span', {}, `${s.inscrits} inscrit(s)`))))),
       h('div', { class: 'card' }, h('h2', {}, 'Nouvelle session fictive'), h('div', { class: 'ligne' }, lieu, date,
         h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer'))), message);
