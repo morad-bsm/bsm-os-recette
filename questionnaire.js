@@ -2,7 +2,7 @@
 (() => {
   const API = window.BSM_API, app = document.getElementById('app');
   const jeton = (location.hash.match(/q=([a-f0-9]{32})/) || [])[1] || '';
-  const TITRE = { positionnement: 'Positionnement', evaluation: 'Évaluation à chaud', satisfaction: 'Satisfaction de fin de formation', besoins: 'Fiche besoins client', donneur: 'Retour du donneur d’ordre', financeur: 'Retour du financeur' };
+  const TITRE = { positionnement: 'Positionnement', evaluation: 'Évaluation à chaud', satisfaction: 'Satisfaction de fin de formation', besoins: 'Fiche besoins client', formateur: 'Évaluation du formateur', donneur: 'Retour du donneur d’ordre', financeur: 'Retour du financeur' };
   const h = (tag, attrs = {}, ...enfants) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v !== undefined) e.setAttribute(k, v === true ? '' : v); } e.append(...enfants.flat().filter(x => x !== null && x !== undefined)); return e; };
   const alea = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
   const carte = (...x) => app.replaceChildren(h('div', { class: 'card' }, ...x.filter(Boolean)));
@@ -19,9 +19,9 @@
     if (r.code !== 200) return erreur('Lien indisponible', (r.j.error && r.j.error.message) || 'Lien non valide.', liste);
     const d = r.j;
     if (!d.ouvert) return erreur('Questionnaire fermé', 'Demandez au formateur de l’ouvrir.', liste);
-    if (d.unique) return d.repondu ? erreur('Déjà répondu', 'Les réponses ont déjà été enregistrées.') : formulaire(d, { ins: 'unique', nom: 'Session ' + d.session });
+    if (d.unique) return d.repondu && (d.type === 'besoins' || d.type === 'formateur') ? erreur('Déjà répondu', 'Les réponses ont déjà été enregistrées.') : formulaire(d, { ins: 'unique', nom: 'Session ' + d.session });
     carte(h('h1', {}, TITRE[d.type]), h('p', {}, 'Choisissez votre nom.'),
-      h('div', { class: 'liste' }, d.inscrits.map(p => h('button', { disabled: p.repondu, onclick: () => formulaire(d, p) }, h('span', {}, p.nom), h('span', {}, p.repondu ? 'Répondu ✓' : '›')))),
+      h('div', { class: 'liste' }, d.inscrits.map(p => h('button', { onclick: () => formulaire(d, p) }, h('span', {}, p.nom), h('span', {}, p.repondu ? 'Répondu ✓ — répondre à nouveau' : '›')))),
       h('button', { class: 'sec plein', onclick: liste }, 'Actualiser'));
   }
 
@@ -36,7 +36,7 @@
       return h('fieldset', { class: 'question' }, h('legend', {}, `${i + 1}. ${q.libelle}`), h('div', { class: q.genre === 'echelle' ? 'echelle' : 'choix' }, options.map(v => {
         const radio = h('input', { type: 'radio', name: q.cle, value: v, checked: saisie[q.cle] === v }); radio.addEventListener('change', () => { saisie[q.cle] = v; garder(); });
         return h('label', {}, radio, h('span', {}, String(v)));
-      })), q.genre === 'echelle' ? h('p', { class: 'note' }, '1 : pas du tout capable — 5 : tout à fait capable') : null);
+      })), q.genre === 'echelle' && d.type !== 'formateur' ? h('p', { class: 'note' }, '1 : pas du tout capable — 5 : tout à fait capable') : null);
     };
     carte(d.unique ? null : h('button', { class: 'sec', onclick: liste }, '← Retour'), h('h1', {}, TITRE[d.type]), h('p', {}, p.nom), d.questions.map(champ), message, envoyer);
     const dire = t => { message.textContent = t; message.hidden = false; };

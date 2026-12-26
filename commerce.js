@@ -157,12 +157,18 @@
             conv?.statut !== 'SIGNE' && x.statut !== 'Annulée' ? bouton(conv ? 'Actualiser la convention' : 'Produire la convention', async () => { await appel('c_convention', { devisRecordId: id, sessionRecordId: x.recordId }); await ici(); }, { class: 'sec', id: 'convention' }) : null,
             conv && conv.statut === 'BROUILLON' ? bouton('Consigner l’envoi (simulé)', () => faire('convention_suivi', { documentRecordId: conv.recordId, etape: 'envoyee' }), { id: 'convention-envoyee' }) : null,
             conv && conv.statut === 'EN_SIGNATURE' ? bouton('Retour signé (simulé)', () => faire('convention_suivi', { documentRecordId: conv.recordId, etape: 'signee' }), { id: 'convention-signee' }) : null,
-            !f ? bouton('Préparer la facture', () => faire('facture_brouillon', { sessionRecordId: x.recordId }), { id: 'facture-brouillon' }) : null,
+            !f && !d.factures.length ? bouton('Préparer la facture', () => faire('facture_brouillon', { sessionRecordId: x.recordId }), { id: 'facture-brouillon' }) : null,
             bouton('Dossier de session', () => ouvrir(x.recordId), { class: 'sec', id: 'dossier-session' }),
             ouverte && x.statut !== 'Réalisée' ? bouton('Annuler la session', () => faire('session_annuler', { sessionRecordId: x.recordId }), { class: 'sec' }) : null));
       };
       const blocSessions = carte(h('h2', {}, 'Sessions et conventions'), d.sessions.map(blocSession), creation || (d.sessions.length ? null : h('p', { class: 'note' }, 'La session se crée après enregistrement du devis signé.')));
 
+      const transmission = f => {
+        const canal = choix([['CHORUS_PRO_DIRECT', 'Chorus Pro (public)'], ['LVC_B2B', 'LVC (entreprise)']], 'LVC_B2B', { 'aria-label': 'Canal', class: 't-canal' });
+        const flux = saisie({ placeholder: 'N° de flux Chorus', 'aria-label': 'Numéro de flux', class: 't-flux' }), depot = saisie({ type: 'date', 'aria-label': 'Date de dépôt', class: 't-date' });
+        return h('details', { class: 'transmission' }, h('summary', {}, 'Consigner la transmission'), h('p', { class: 'note' }, 'BSM OS ne dépose ni n’envoie rien : vous consignez le dépôt fait par ailleurs.'),
+          h('div', { class: 'ligne' }, canal, flux, depot, bouton('Consigner', () => faire('transmission', { factureRecordId: f.recordId, canal: canal.value, numeroFlux: flux.value, dateDepot: depot.value }), { class: 'sec transmettre' })));
+      };
       const blocFacture = f => {
         const montant = saisie({ type: 'number', step: '0.01', min: '0', class: 'montant', 'aria-label': 'Montant du règlement' }, f.reste || '');
         const mode = choix(['VIREMENT', 'CHEQUE', 'CARTE', 'ESPECES', 'AUTRE'].map(m => [m, m]), 'VIREMENT', { 'aria-label': 'Mode' });
@@ -170,13 +176,14 @@
         const emise = !['BROUILLON', 'ERREUR_EMISSION'].includes(f.statut);
         const echeance = saisie({ type: 'date', 'aria-label': 'Échéance', class: 'echeance' }, f.echeance ? f.echeance.slice(0, 10) : '');
         const vType = choix(FINANCEURS.map(n => [n, n]), 'ENTREPRISE', { 'aria-label': 'Financeur', class: 'v-type' }), vStatut = choix(PRISES, 'ACCORDEE', { 'aria-label': 'Prise en charge' }), vMontant = saisie({ type: 'number', step: '0.01', min: '0', 'aria-label': 'Montant pris en charge', class: 'v-montant' }, f.ttc);
-        return h('div', { class: 'bloc facture' }, h('div', { class: 'ligne entre' }, h('strong', {}, `${f.type === 'AVOIR' ? 'Avoir' : 'Facture'} ${f.id}`), etat(f.statut)),
+        return h('div', { class: 'bloc facture' }, h('div', { class: 'ligne entre' }, h('strong', {}, `${({ AVOIR: 'Avoir', FACTURE_ACOMPTE: 'Acompte', FACTURE_SOLDE: 'Facture de solde' })[f.type] || 'Facture'} ${f.id}`), etat(f.statut)),
           h('p', {}, eur(f.ttc), f.type !== 'AVOIR' && emise ? ` · réglé ${eur(f.paye)} · avoirs ${eur(f.avoirs)} · reste ${eur(f.reste)} ` : ' ', f.tropPercu ? puce('err', 'trop-perçu ' + eur(f.tropPercu)) : null, ' ', lien(f.pdf, 'PDF')),
           f.paiements.map(p => h('p', { class: 'note' }, `Règlement ${p.id} du ${fr(p.date)} : ${eur(p.montant)} (${p.mode})`)),
           !emise ? h('div', { class: 'ligne' }, bouton('Émettre (numéro définitif)', () => faire('facture_emettre', { factureRecordId: f.recordId }), { class: 'emettre' }),
             f.type !== 'AVOIR' ? bouton('Supprimer le brouillon', () => faire('facture_supprimer', { sessionRecordId: f.sessionId, factureRecordId: f.recordId }), { class: 'sec' }) : null) : null,
           emise && !f.pdf ? bouton('Produire le PDF', pdf, { class: 'sec' }) : null,
           f.reste ? h('div', { class: 'ligne' }, champ('Échéance' + (f.echeance ? ' : ' + fr(f.echeance) : ''), echeance), bouton('Fixer', () => faire('echeance', { factureRecordId: f.recordId, date: echeance.value }), { class: 'sec fixer-echeance' })) : null,
+          emise ? (f.canal ? h('p', { class: 'note' }, `Transmission consignée : ${f.canal}${f.flux ? ' · flux ' + f.flux : ''}`) : transmission(f)) : null,
           f.ventilations.map(v => h('p', { class: 'note' }, `Ventilation ${v.type} : ${eur(v.montant)} (${v.statut})`)),
           emise && f.type !== 'AVOIR' && !f.ventilations.length ? h('details', { class: 'ventilation' }, h('summary', {}, 'Ventiler par financeur'), h('div', { class: 'ligne' }, vType, vStatut, vMontant,
             bouton('Enregistrer', () => faire('ventiler', { factureRecordId: f.recordId, typeFinanceur: vType.value, statut: vStatut.value, montant: Number(vMontant.value) }), { class: 'sec ventiler' }))) : null,
@@ -185,8 +192,13 @@
           emise && f.type !== 'AVOIR' && f.statut !== 'ANNULEE_PAR_AVOIR' ? h('details', { class: 'avoir' }, h('summary', {}, 'Créer un avoir'), h('div', { class: 'ligne' }, motif, partiel,
             bouton('Préparer l’avoir', () => faire('avoir', { factureRecordId: f.recordId, motif: motif.value, montant: partiel.value }), { class: 'sec creer-avoir' }))) : null);
       };
+      const finales = d.factures.filter(f => f.statut !== 'ANNULEE_PAR_AVOIR'), acomptes = finales.filter(f => f.type === 'FACTURE_ACOMPTE');
+      const mAcompte = saisie({ type: 'number', step: '0.01', min: '0', id: 'm-acompte', 'aria-label': 'Montant de l’acompte' });
+      const acompteSolde = d.devis.statut === 'Accepté' && !finales.some(f => f.type === 'FACTURE' || f.type === 'FACTURE_SOLDE') ? h('div', { class: 'ligne' },
+        champ('Acompte (montant)', mAcompte), bouton('Préparer l’acompte', () => faire('acompte', { devisRecordId: d.devis.recordId, montant: Number(mAcompte.value) }), { class: 'sec', id: 'acompte' }),
+        acomptes.length || d.factures.length ? bouton(acomptes.length ? 'Préparer la facture de solde' : 'Refacturer après avoir', () => faire('solde', { devisRecordId: d.devis.recordId }), { id: 'solde' }) : null) : null;
       const blocFactures = carte(h('h2', {}, 'Facturation et règlements'), ref.fiscal ? h('p', { class: 'note' }, 'Régime appliqué à l’émission : ' + ref.fiscal.mention + (ref.fiscal.statut === 'PROVISOIRE_RECETTE' ? ' (hypothèse de recette)' : '')) : h('p', {}, puce('err', 'Aucune configuration fiscale à ce jour : émission bloquée')),
-        d.factures.length ? d.factures.map(blocFacture) : h('p', { class: 'note' }, 'La facture se prépare depuis la session.'),
+        d.factures.length ? d.factures.map(blocFacture) : h('p', { class: 'note' }, 'La facture se prépare depuis la session.'), acompteSolde,
         d.historique.length ? h('details', { id: 'historique' }, h('summary', {}, 'Historique'), d.historique.map(x => h('p', { class: 'note' }, `${x.date.slice(0, 16)} · ${x.action} · ${x.detail || ''}`))) : null);
 
       dire('');

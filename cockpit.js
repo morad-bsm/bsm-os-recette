@@ -31,7 +31,9 @@
     const qualite = h('button', { id: 'qualite', onclick: agir(() => window.bsmQualite({ h, appel, app, message, dire, puce, retour: accueil,
       ouvrir: sid => window.bsmParties(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }) }) })) }, 'Suivi qualité');
     const commerce = h('button', { id: 'commerce', onclick: agir(() => window.bsmCommerce({ h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Commercial et facturation');
-    app.replaceChildren(veille, h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions de recette'), commerce, qualite),
+    const gestion = h('button', { id: 'crm', onclick: agir(() => window.bsmCrm({ h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Clients et catalogue');
+    const documents = h('button', { id: 'bibliotheque', class: 'sec', onclick: agir(() => window.bsmDossier(null, { h, appel, agir, alea, app, message, dire, puce, retour: accueil, ouvrir: ouvrirSession })) }, 'Documents');
+    app.replaceChildren(veille, h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions de recette'), commerce, gestion, documents, qualite),
       h('div', { class: 'liste' }, sessions.map(s => h('button', { onclick: () => ouvrirSession(s.id) }, h('span', {}, `${s.code} · ${s.lieu || ''}`), h('span', {}, `${s.inscrits} inscrit(s)`))))),
       h('div', { class: 'card' }, h('h2', {}, 'Nouvelle session fictive'), h('div', { class: 'ligne' }, lieu, date,
         h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer'))), message);
@@ -62,7 +64,7 @@
     const libelle = champ('libelle', { placeholder: 'Libellé' }, 'Matin'), debut = champ('debut', { type: 'time' }, '09:00'), fin = champ('fin', { type: 'time' }, '12:30');
     const etatCreneau = (c, action) => agir(async () => { await ecrire('creneau_etat', { creneau: c.id, action }); await dessiner(); });
     app.replaceChildren(
-      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('button', { id: 'suivi', onclick: () => { clearInterval(minuteur); window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }); } }, 'Questionnaires et clôture'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
+      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('button', { id: 'dossier-ops', class: 'sec', onclick: agir(async () => { clearInterval(minuteur); await window.bsmDossier(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => ouvrirSession(sid), ouvrir: ouvrirSession }); }) }, 'Participants et horaires'), h('button', { id: 'suivi', onclick: () => { clearInterval(minuteur); window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }); } }, 'Questionnaires et clôture'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
         h('h1', {}, d.session.code), h('p', {}, `${d.session.lieu || ''} · ${d.session.debut || ''}`), message),
       h('div', { class: 'card' }, h('h2', {}, 'Créneaux'), d.creneaux.map(c => {
         const signes = actives.filter(p => p.creneau === c.id).length;

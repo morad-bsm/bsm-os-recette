@@ -29,6 +29,16 @@
         x.type !== 'besoins' && x.attendu && !ferme ? h('div', {}, act, h('button', { class: 'sec', onclick: agir(() => action('p_action', { type: x.type, action: act.value })) }, 'Enregistrer l’action')) : x.action ? h('p', { class: 'note' }, 'Action : ' + x.action) : null);
     }
 
+    function suivi(x, ferme) {
+      const prepare = x.envois.find(e => e.etat === 'PREPARE'), faits = x.envois.filter(e => e.etat === 'CONSTATE');
+      const date = h('input', { type: 'date', max: new Date().toLocaleDateString('sv'), 'aria-label': 'Date' }); date.value = new Date().toLocaleDateString('sv');
+      return h('div', { class: 'bloc', id: 'suivi-' + x.type }, h('div', { class: 'ligne entre' }, h('strong', {}, x.libelle), puce(x.destinataires ? '' : 'att', `${x.destinataires} destinataire(s)${x.sansCourriel ? `, ${x.sansCourriel} sans courriel` : ''}`)),
+        faits.map(e => h('p', { class: 'note' }, `${e.genre} consigné le ${fr(e.date)} — ${e.destinataire}`)),
+        !ferme && !prepare && x.destinataires ? h('button', { class: 'sec', id: 'preparer-' + x.type, onclick: agir(() => action('p_preparer', { type: x.type, base: new URL('.', location.href).href.replace(/\/$/, '') })) }, faits.length ? 'Préparer la relance' : 'Préparer le message') : null,
+        !ferme && prepare ? h('div', {}, h('p', {}, puce('att', prepare.genre + ' préparé — non envoyé')), h('pre', { class: 'message' }, prepare.message),
+          h('div', { class: 'ligne' }, date, h('button', { id: 'constater-' + x.type, onclick: agir(() => action('p_constater', { envoi: prepare.id, date: date.value })) }, 'Consigner la transmission (simulée)'))) : null);
+    }
+
     function parametres(e) {
       const c = e.config, contacts = [['', '— à choisir —']].concat(e.interlocuteurs.map(x => [x.id, `${x.organisme} — ${x.prenom} ${x.nom}`]));
       const coche = (id, v) => { const x = h('input', { type: 'checkbox', id }); x.checked = v; return x; };
@@ -67,6 +77,7 @@
           h('h1', {}, e.session.code + ' · Parties prenantes'), h('p', { class: 'note' }, `Aucun courriel n’est envoyé depuis la recette. Rappel donneur d’ordre et financeur : ${e.delaiRappel} jours après le premier envoi.`), message),
         ferme ? null : parametres(e),
         h('div', { class: 'card' }, h('h2', {}, 'Questionnaires et relances'), e.roles.map(x => circuit(x, ferme))),
+        h('div', { class: 'card', id: 'suivis' }, h('h2', {}, 'Participants et formateur'), h('p', { class: 'note' }, 'Préparation manuelle : un message à tous les inscrits avec courriel, ou au formateur.'), e.suivis.map(x => suivi(x, ferme))),
         registre(e)].filter(Boolean));
       if (e.preuvesManquantes) app.firstChild.append(h('p', {}, puce('err', `${e.preuvesManquantes} preuve(s) PDF non produite(s)`), ' ', h('button', { class: 'sec', id: 'preuves', onclick: agir(() => action('p_preuves', {})) }, 'Produire')));
     }
@@ -74,13 +85,30 @@
     await dessiner().catch(e => dire(e.message, true));
   };
 
+  // CSV lisible par un tableur ; une cellule commençant par = + - @ est neutralisée.
+  function exporter(nom, lignes) {
+    if (!lignes.length) return;
+    const cols = Object.keys(lignes[0]), cellule = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s) && typeof v !== 'number') s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const texte = '\ufeff' + [cols, ...lignes.map(l => cols.map(c => l[c]))].map(l => l.map(cellule).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texte], { type: 'text/csv' })); a.download = nom; document.body.append(a); a.click(); a.remove();
+  }
+
   window.bsmQualite = async function (o) {
     const { h, appel, app, message, dire, puce, retour, ouvrir } = o;
     const NOM = { positionnement: 'Positionnement', evaluation: 'Évaluation à chaud', satisfaction: 'Satisfaction' };
-    const q = await appel('p_qualite'), p = q.parties, pct = v => (v === null ? '—' : v + ' %'), n100 = v => (v === null ? '—' : String(v).replace('.', ',') + '/100');
+    const filtres = o.filtres || {};
+    const q = await appel('p_qualite', { filtres }), p = q.parties, pct = v => (v === null ? '—' : v + ' %'), n100 = v => (v === null ? '—' : String(v).replace('.', ',') + '/100');
     dire('');
     app.replaceChildren(
       h('div', { class: 'card' }, h('button', { class: 'sec', id: 'retour-qualite', onclick: retour }, '← Sessions'), h('h1', {}, 'Suivi qualité'), message),
+      h('div', { class: 'card', id: 'qualite-filtres' }, h('div', { class: 'ligne' }, [['annee', 'Année'], ['programme', 'Programme'], ['client', 'Client']].map(([k, l]) => {
+        const s = h('select', { id: 'f-' + k, 'aria-label': l }, h('option', { value: '' }, l + ' : toutes'), q.choix[k].map(v => h('option', { value: v }, v))); s.value = filtres[k] || '';
+        s.onchange = () => window.bsmQualite({ ...o, filtres: { ...filtres, [k]: s.value } }).catch(e => dire(e.message, true));
+        return s;
+      })), h('p', { class: 'note' }, `${q.sessions.length} session(s)`), h('div', { class: 'ligne' },
+        h('button', { class: 'sec', id: 'export-sessions', onclick: () => exporter('qualite_sessions.csv', q.sessions) }, 'Exporter les sessions (CSV)'),
+        h('button', { class: 'sec', id: 'export-parties', onclick: () => exporter('qualite_parties.csv', p.liste) }, 'Exporter les parties prenantes (CSV)'),
+        h('button', { class: 'sec', id: 'export-adr', onclick: () => exporter('qualite_adr.csv', q.adr) }, 'Exporter le registre ADR (CSV)'))),
       h('div', { class: 'card' }, h('h2', {}, 'Participants'), q.participants.map(x => h('div', { class: 'ligne entre element' }, h('span', {}, NOM[x.type]), h('span', {}, `${x.recus}/${x.attendus} · retour ${pct(x.taux)} · ${n100(x.sur100)}`)))),
       h('div', { class: 'card', id: 'qualite-parties' }, h('h2', {}, 'Donneurs d’ordre et financeurs'), h('p', {}, `${p.recus}/${p.attendus} reçu(s) · retour ${pct(p.taux)} · satisfaction ${n100(p.sur100)} `, puce(p.rappels ? 'err' : 'ok', `${p.rappels} rappel(s) dû(s)`)),
         p.liste.map(x => h('button', { class: 'sec plein', onclick: () => ouvrir(x.session) }, h('span', {}, `${x.code} · ${x.libelle} · ${x.contact || 'interlocuteur à désigner'} · `),
