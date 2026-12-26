@@ -30,7 +30,7 @@ window.bsmSuivi = async function (sid, o) {
     const zone = h('textarea', { id: 'objectifs', rows: 5, placeholder: 'O1 — …\nO2 — …' }); zone.value = e.objectifs.map((x, i) => `O${i + 1} — ${x}`).join('\n');
     const motif = h('input', { id: 'motif-reouverture', placeholder: 'Motif de la réouverture' });
     app.replaceChildren(
-      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', id: 'retour', onclick: () => { clearInterval(minuteur); retour(); } }, '← Journée'), puce(ferme ? 'ok' : 'att', ferme ? 'Dossier clôturé' : 'Dossier ouvert')), h('h1', {}, e.session.code), message),
+      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', id: 'retour', onclick: () => { clearInterval(minuteur); retour(); } }, '← Journée'), h('button', { id: 'documents', onclick: () => { clearInterval(minuteur); window.bsmDocuments(sid, { ...o, retour: () => window.bsmSuivi(sid, o) }); } }, 'Documents'), puce(ferme ? 'ok' : 'att', ferme ? 'Dossier clôturé' : 'Dossier ouvert')), h('h1', {}, e.session.code), message),
       h('div', { class: 'card' }, h('h2', {}, 'Objectifs de la formation'),
         figes || ferme ? h('ol', {}, e.objectifs.map(x => h('li', {}, x))) : h('div', {}, zone, h('button', { id: 'enregistrer-objectifs', class: 'sec', onclick: agir(async () => { await appel('q_objectifs', { sessionRecordId: sid, texte: zone.value }); dernier = ''; await dessiner(); }) }, 'Enregistrer les objectifs'))),
       h('div', { class: 'card' }, h('h2', {}, 'Questionnaires'), e.questionnaires.map(q => h('div', { class: 'bloc' },
