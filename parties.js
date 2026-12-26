@@ -68,6 +68,7 @@
         ferme ? null : parametres(e),
         h('div', { class: 'card' }, h('h2', {}, 'Questionnaires et relances'), e.roles.map(x => circuit(x, ferme))),
         registre(e)].filter(Boolean));
+      if (e.preuvesManquantes) app.firstChild.append(h('p', {}, puce('err', `${e.preuvesManquantes} preuve(s) PDF non produite(s)`), ' ', h('button', { class: 'sec', id: 'preuves', onclick: agir(() => action('p_preuves', {})) }, 'Produire')));
     }
     dire('');
     await dessiner().catch(e => dire(e.message, true));
