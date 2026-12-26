@@ -2,7 +2,11 @@
 (() => {
   const fr = d => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—');
   const eur = v => (Number(v) || 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const jour = () => new Date().toLocaleDateString('sv');
   const NATURES = ['Formation', 'Conseil', 'Logement stagiaires', 'Restauration stagiaires', 'Documents pédagogiques', 'Déplacement formateur', 'Location de salle aménagée', 'Ingénierie', 'Matériel', 'Autre'];
+  const REGIMES = [['FRANCHISE_EN_BASE', 'Franchise en base (art. 293 B)'], ['EXONERATION_FORMATION', 'Exonération formation (art. 261-4-4°)']];
+  const FINANCEURS = ['ENTREPRISE', 'PARTICULIER', 'OPCO', 'FONDS_PUBLIC', 'AUTRE_OF', 'AUTOFINANCEMENT'];
+  const PRISES = [['ACCORDEE', 'Accordée'], ['PARTIELLE', 'Partielle'], ['REFUSEE', 'Refusée'], ['EN_ATTENTE', 'En attente']];
   const STATUTS = { BROUILLON: ['att', 'Brouillon'], EMISE: ['att', 'Émise'], PAYEE_PARTIELLE: ['att', 'Payée en partie'], PAYEE_TOTALE: ['ok', 'Soldée'], EN_RETARD: ['err', 'En retard'], ANNULEE_PAR_AVOIR: ['', 'Annulée par avoir'] };
 
   window.bsmCommerce = async function (o) {
@@ -20,7 +24,14 @@
     const references = async () => (ref = await appel('c_ref'));
 
     async function accueil() {
-      const d = await appel('c_liste'), s = d.soldes;
+      const [d] = await Promise.all([appel('c_liste'), references()]), s = d.soldes;
+      const parClient = {}; for (const f of d.factures) if (f.reste > 0 && f.statut !== 'ANNULEE_PAR_AVOIR') (parClient[f.client] ||= []).push(f);
+      const an = saisie({ type: 'number', id: 'b-annee', 'aria-label': 'Année' }, jour().slice(0, 4)), cerfa = saisie({ id: 'b-cerfa', placeholder: 'Version du Cerfa vérifiée', 'aria-label': 'Version du Cerfa' });
+      const resultat = h('div', {});
+      const r = {}; r.debut = saisie({ type: 'date', id: 'r-debut', 'aria-label': 'Début' }); r.regime = choix(REGIMES, 'FRANCHISE_EN_BASE', { 'aria-label': 'Régime', id: 'r-regime' });
+      r.mention = saisie({ id: 'r-mention', placeholder: 'Mention portée sur la facture', 'aria-label': 'Mention' }); r.justification = saisie({ id: 'r-justification', placeholder: 'Justification', 'aria-label': 'Justification' });
+      r.statut = choix([['PROVISOIRE_RECETTE', 'Hypothèse de recette'], ['VALIDE', 'Validé']], 'PROVISOIRE_RECETTE', { 'aria-label': 'Statut' });
+      const statutPeriode = x => puce(x === 'PROVISOIRE_RECETTE' ? 'att' : 'ok', { PROVISOIRE_RECETTE: 'Hypothèse de recette', HISTORIQUE: 'Repris de la production', VALIDE: 'Validé' }[x]);
       const p = {}; for (const [k, l] of [['organisation', 'Organisation'], ['prenom', 'Prénom'], ['nom', 'Nom'], ['email', 'Courriel fictif (@exemple.invalid)'], ['besoin', 'Demande / besoin']]) p[k] = saisie({ id: 'p-' + k, placeholder: l, 'aria-label': l });
       const ouvrirDevis = x => h('button', { class: 'sec plein', onclick: agir(() => dossier(x.id)) }, h('span', {}, `${x.code} · ${x.client} · ${eur(x.montant)} `), etat(x.statut));
       afficher(
@@ -33,7 +44,23 @@
             bouton('Enregistrer le prospect', async () => { await action('prospect', Object.fromEntries(Object.entries(p).map(([k, x]) => [k, x.value]))); await accueil(); }, { id: 'creer-prospect' }))),
         carte(h('div', { class: 'ligne entre' }, h('h2', {}, 'Devis'), bouton('Nouveau devis', () => devisForm({}), { id: 'nouveau-devis' })), d.devis.map(ouvrirDevis)),
         carte(h('h2', {}, 'Factures, avoirs et restes à payer'),
-          d.factures.length ? d.factures.map(f => h('button', { class: 'sec plein', onclick: agir(() => dossier(f.devisId)) }, h('span', {}, `${f.id} · ${f.client} · ${f.type === 'AVOIR' ? '− ' : ''}${eur(f.ttc)}${f.reste ? ' · reste ' + eur(f.reste) : ''} `), etat(f.statut))) : h('p', { class: 'note' }, 'Aucune facture.')));
+          h('div', { class: 'ligne' }, bouton('Marquer les retards', async () => { const x = await action('retards', {}); await accueil(); dire(x.marquees + ' facture(s) passée(s) en retard'); }, { class: 'sec', id: 'retards' }),
+            Object.entries(parClient).map(([nom, l]) => bouton(`Relance groupée : ${nom} (${l.length})`, async () => {
+              const x = await action('relance_groupee', { factureRecordIds: l.map(f => f.recordId) }); await accueil();
+              const z = document.getElementById('relance-texte'); if (z) { z.textContent = x.texte; z.parentElement.open = true; } dire('Relance préparée, aucun envoi.');
+            }, { class: 'sec relance-groupee' }))),
+          d.relances.length ? h('details', {}, h('summary', {}, 'Relances préparées (' + d.relances.length + ')'), d.relances.map(x => h('p', { class: 'note' }, `${x.code} · ${x.client} · ${eur(x.total)} · ${fr(x.date)} · non envoyée`)), h('pre', { id: 'relance-texte', class: 'note' })) : null,
+          d.factures.length ? d.factures.map(f => h('button', { class: 'sec plein', onclick: agir(() => dossier(f.devisId)) }, h('span', {}, `${f.id} · ${f.client} · ${f.type === 'AVOIR' ? '− ' : ''}${eur(f.ttc)}${f.reste ? ' · reste ' + eur(f.reste) : ''} `), etat(f.statut))) : h('p', { class: 'note' }, 'Aucune facture.')),
+        carte(h('h2', {}, 'BPF préparatoire'), h('p', { class: 'note' }, 'Données fictives : document de travail, ne pas déclarer.'), h('div', { class: 'ligne' }, an, cerfa, bouton('Calculer', async () => {
+          const b = await appel('c_bpf', { annee: an.value, cerfa: cerfa.value });
+          resultat.replaceChildren(h('p', {}, `${b.factures} facture(s) · formation ${eur(b.formation)} · hors formation ${eur(b.horsFormation)}`), ...Object.entries(b.parFinanceur).map(([k, v]) => h('p', { class: 'note' }, `${k} : ${eur(v)}`)), ...b.anomalies.map(x => h('p', { class: 'note' }, '⚠ ' + x)));
+        }, { class: 'sec', id: 'bpf' })), resultat),
+        carte(h('h2', {}, 'Régime fiscal par période'),
+          ref.periodes.map(x => h('div', { class: 'ligne entre element' }, h('span', {}, `À partir du ${fr(x.debut)} · ${x.mention} `), statutPeriode(x.statut),
+            x.statut !== 'HISTORIQUE' && x.debut > jour() ? bouton('Retirer', async () => { await action('regime_retirer', { debut: x.debut }); await accueil(); }, { class: 'sec' }) : null)),
+          h('details', { id: 'regime-nouveau' }, h('summary', {}, 'Ajouter ou remplacer une période'), h('div', { class: 'ligne' }, Object.values(r)),
+            h('p', { class: 'note' }, 'Les factures déjà émises gardent leur mention.'),
+            bouton('Enregistrer la période', async () => { await action('regime', Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x.value]))); await accueil(); }, { class: 'sec', id: 'regime' }))));
     }
 
     async function devisForm({ clientId, dv }) {
@@ -108,6 +135,14 @@
         creation = h('div', { class: 'bloc' }, champ('Prestation', ligne), champ('Début', debut), champ('Fin', fin), champ('Durée (h)', duree), champ('Lieu', lieu), champ('Modalité', modalite),
           bouton('Créer la session', () => faire('session_creer', { quoteRecordId: id, lineRecordId: ligne.value, dateDebut: debut.value, dateFin: fin.value || debut.value, duree: Number(duree.value), lieu: lieu.value, modalite: modalite.value }), { id: 'creer-session-devis' }));
       }
+      const opcoBloc = x => {
+        const v = x.financement?.brut || {}, o = { opcoNom: saisie({ placeholder: 'OPCO (fictif)', 'aria-label': 'OPCO', class: 'o-nom' }, v.opcoNom || x.financement?.nom),
+          statut: choix([['', '— statut —'], ...['Demande déposée', 'Accordée', 'Accordée (partielle)', 'Refusée'].map(n => [n, n])], v.statut, { 'aria-label': 'Statut du dossier', class: 'o-statut' }),
+          reference: saisie({ placeholder: 'Référence de décision', 'aria-label': 'Référence' }, v.reference), montant: saisie({ type: 'number', step: '0.01', min: '0', placeholder: 'Montant confirmé', 'aria-label': 'Montant confirmé', class: 'o-montant' }, v.montant || ''),
+          subrogation: choix([['', '— subrogation —'], ['Acceptée', 'Acceptée'], ['Non', 'Non']], v.subrogation, { 'aria-label': 'Subrogation' }) };
+        return h('details', { class: 'opco' }, h('summary', {}, x.financement ? `Financement OPCO : ${x.financement.statut}` : 'Financement OPCO'), h('div', { class: 'ligne' }, Object.values(o)),
+          bouton('Enregistrer le dossier', () => faire('opco', { sessionRecordId: x.recordId, ...Object.fromEntries(Object.entries(o).map(([k, y]) => [k, y.value])) }), { class: 'sec opco-enregistrer' }));
+      };
       const blocSession = x => {
         const conv = x.convention, prenom = saisie({ placeholder: 'Prénom', 'aria-label': 'Prénom du participant', id: 'x-prenom' }), nom = saisie({ placeholder: 'Nom', 'aria-label': 'Nom du participant', id: 'x-nom' });
         const formateur = choix([['', '— formateur —']].concat(ref.formateurs.map(f => [f.id, f.nom])), x.formateurId, { 'aria-label': 'Formateur' });
@@ -116,6 +151,7 @@
           h('p', { class: 'note' }, x.participants.length + ' participant(s) : ' + x.participants.map(p => p.prenom + ' ' + p.nom).join(', ')),
           ouverte ? h('div', { class: 'ligne' }, prenom, nom, bouton('Inscrire', () => faire('participant', { sessionRecordId: x.recordId, prenom: prenom.value, nom: nom.value }), { class: 'sec', id: 'inscrire' })) : null,
           ouverte && ref.formateurs.length ? h('div', { class: 'ligne' }, formateur, bouton('Affecter', () => faire('formateur', { sessionRecordId: x.recordId, trainerRecordId: formateur.value }), { class: 'sec' })) : null,
+          opcoBloc(x),
           h('p', {}, 'Convention : ', conv ? [etat(conv.statut === 'BROUILLON' ? 'À envoyer' : conv.statut), ' v' + conv.version + ' ', lien(conv.lien, 'PDF')] : puce('att', 'non produite')),
           h('div', { class: 'ligne' },
             conv?.statut !== 'SIGNE' && x.statut !== 'Annulée' ? bouton(conv ? 'Actualiser la convention' : 'Produire la convention', async () => { await appel('c_convention', { devisRecordId: id, sessionRecordId: x.recordId }); await ici(); }, { class: 'sec', id: 'convention' }) : null,
@@ -132,18 +168,24 @@
         const mode = choix(['VIREMENT', 'CHEQUE', 'CARTE', 'ESPECES', 'AUTRE'].map(m => [m, m]), 'VIREMENT', { 'aria-label': 'Mode' });
         const motif = saisie({ placeholder: 'Motif de l’avoir', 'aria-label': 'Motif', class: 'motif' }), partiel = saisie({ type: 'number', step: '0.01', min: '0', placeholder: 'Montant (vide = total)', 'aria-label': 'Montant de l’avoir', class: 'partiel' });
         const emise = !['BROUILLON', 'ERREUR_EMISSION'].includes(f.statut);
+        const echeance = saisie({ type: 'date', 'aria-label': 'Échéance', class: 'echeance' }, f.echeance ? f.echeance.slice(0, 10) : '');
+        const vType = choix(FINANCEURS.map(n => [n, n]), 'ENTREPRISE', { 'aria-label': 'Financeur', class: 'v-type' }), vStatut = choix(PRISES, 'ACCORDEE', { 'aria-label': 'Prise en charge' }), vMontant = saisie({ type: 'number', step: '0.01', min: '0', 'aria-label': 'Montant pris en charge', class: 'v-montant' }, f.ttc);
         return h('div', { class: 'bloc facture' }, h('div', { class: 'ligne entre' }, h('strong', {}, `${f.type === 'AVOIR' ? 'Avoir' : 'Facture'} ${f.id}`), etat(f.statut)),
           h('p', {}, eur(f.ttc), f.type !== 'AVOIR' && emise ? ` · réglé ${eur(f.paye)} · avoirs ${eur(f.avoirs)} · reste ${eur(f.reste)} ` : ' ', f.tropPercu ? puce('err', 'trop-perçu ' + eur(f.tropPercu)) : null, ' ', lien(f.pdf, 'PDF')),
           f.paiements.map(p => h('p', { class: 'note' }, `Règlement ${p.id} du ${fr(p.date)} : ${eur(p.montant)} (${p.mode})`)),
           !emise ? h('div', { class: 'ligne' }, bouton('Émettre (numéro définitif)', () => faire('facture_emettre', { factureRecordId: f.recordId }), { class: 'emettre' }),
             f.type !== 'AVOIR' ? bouton('Supprimer le brouillon', () => faire('facture_supprimer', { sessionRecordId: f.sessionId, factureRecordId: f.recordId }), { class: 'sec' }) : null) : null,
           emise && !f.pdf ? bouton('Produire le PDF', pdf, { class: 'sec' }) : null,
+          f.reste ? h('div', { class: 'ligne' }, champ('Échéance' + (f.echeance ? ' : ' + fr(f.echeance) : ''), echeance), bouton('Fixer', () => faire('echeance', { factureRecordId: f.recordId, date: echeance.value }), { class: 'sec fixer-echeance' })) : null,
+          f.ventilations.map(v => h('p', { class: 'note' }, `Ventilation ${v.type} : ${eur(v.montant)} (${v.statut})`)),
+          emise && f.type !== 'AVOIR' && !f.ventilations.length ? h('details', { class: 'ventilation' }, h('summary', {}, 'Ventiler par financeur'), h('div', { class: 'ligne' }, vType, vStatut, vMontant,
+            bouton('Enregistrer', () => faire('ventiler', { factureRecordId: f.recordId, typeFinanceur: vType.value, statut: vStatut.value, montant: Number(vMontant.value) }), { class: 'sec ventiler' }))) : null,
           f.reste ? h('div', { class: 'ligne' }, montant, mode, bouton('Enregistrer le règlement', () => faire('paiement', { factureRecordId: f.recordId, montant: Number(montant.value), mode: mode.value }), { class: 'payer' }),
             bouton('Consigner une relance (simulée)', () => faire('relance', { factureRecordId: f.recordId }), { class: 'sec relancer' })) : null,
           emise && f.type !== 'AVOIR' && f.statut !== 'ANNULEE_PAR_AVOIR' ? h('details', { class: 'avoir' }, h('summary', {}, 'Créer un avoir'), h('div', { class: 'ligne' }, motif, partiel,
             bouton('Préparer l’avoir', () => faire('avoir', { factureRecordId: f.recordId, motif: motif.value, montant: partiel.value }), { class: 'sec creer-avoir' }))) : null);
       };
-      const blocFactures = carte(h('h2', {}, 'Facturation et règlements'), ref.fiscal ? null : h('p', {}, puce('err', 'Aucune configuration fiscale à ce jour : émission bloquée')),
+      const blocFactures = carte(h('h2', {}, 'Facturation et règlements'), ref.fiscal ? h('p', { class: 'note' }, 'Régime appliqué à l’émission : ' + ref.fiscal.mention + (ref.fiscal.statut === 'PROVISOIRE_RECETTE' ? ' (hypothèse de recette)' : '')) : h('p', {}, puce('err', 'Aucune configuration fiscale à ce jour : émission bloquée')),
         d.factures.length ? d.factures.map(blocFacture) : h('p', { class: 'note' }, 'La facture se prépare depuis la session.'),
         d.historique.length ? h('details', { id: 'historique' }, h('summary', {}, 'Historique'), d.historique.map(x => h('p', { class: 'note' }, `${x.date.slice(0, 16)} · ${x.action} · ${x.detail || ''}`))) : null);
 
@@ -152,6 +194,6 @@
     }
 
     dire('');
-    await accueil().catch(e => dire(e.message, true));
+    await accueil();   // les erreurs remontent au bouton appelant, qui les affiche
   };
 })();
