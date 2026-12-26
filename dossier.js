@@ -140,7 +140,7 @@
         duree: saisie({ type: 'number', min: '0', step: '0.25', id: prefixe + '-duree', placeholder: 'Heures pédagogiques', 'aria-label': 'Heures pédagogiques' }, cr.duree) });
       const creneau = x => {   // durée pédagogique absente : la plage horaire entière
         const v = valeurs(x), m = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-        return { ...v, duree: v.duree || (m(v.fin) - m(v.debut)) / 60 };
+        return { ...v, duree: v.duree || (m(v.fin) - m(v.debut) <= 240 ? (m(v.fin) - m(v.debut)) / 60 : 0) };   // au-delà de 4 h, à saisir (pauses déduites)
       };
       const nouveau = formulaire('h');
       const horaires = carte(h('h2', {}, 'Horaires et créneaux'),

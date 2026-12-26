@@ -78,7 +78,7 @@
     const actives = d.presences.filter(p => p.statut !== 'REFUSE');
     const prenom = champ('prenom', { placeholder: 'Prénom' }), nom = champ('nom', { placeholder: 'Nom (fictif)' });
     const ajouter = (p, n, confirme) => ecrire('participant', { sessionRecordId: sid, prenom: p, nom: n, confirmDuplicate: confirme });
-    const libelle = champ('libelle', { placeholder: 'Libellé' }, 'Matin'), debut = champ('debut', { type: 'time' }, '09:00'), fin = champ('fin', { type: 'time' }, '12:30');
+    const libelle = champ('libelle', { placeholder: 'Libellé' }, 'Matin'), debut = champ('debut', { type: 'time' }, '09:00'), fin = champ('fin', { type: 'time' }, '12:30'), pedagogiques = champ('pedagogiques', { type: 'number', min: '0', step: '0.25', placeholder: 'Heures pédagogiques', 'aria-label': 'Heures pédagogiques' }, '');
     const etatCreneau = (c, action) => agir(async () => { await ecrire('creneau_etat', { creneau: c.id, action }); await dessiner(); });
     app.replaceChildren(
       h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('button', { id: 'dossier-ops', class: 'sec', onclick: agir(async () => { clearInterval(minuteur); await window.bsmDossier(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => ouvrirSession(sid), ouvrir: ouvrirSession }); }) }, 'Participants et horaires'), h('button', { id: 'suivi', onclick: () => { clearInterval(minuteur); window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }); } }, 'Questionnaires et clôture'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
@@ -91,7 +91,7 @@
             c.statut === 'Ouvert' ? h('button', { class: 'sec', onclick: etatCreneau(c, 'fermer') }, 'Fermer') : null,
             c.statut !== 'Ouvert' && c.statut !== 'Validée' ? h('button', { onclick: etatCreneau(c, 'ouvrir') }, 'Ouvrir') : null,
             c.statut === 'Fermé' ? h('button', { class: 'sec', onclick: etatCreneau(c, 'valider') }, 'Valider') : null));
-      }), h('div', { class: 'ligne' }, libelle, debut, fin, h('button', { class: 'sec', id: 'creer-creneau', onclick: agir(async () => { await ecrire('creneau_creer', { sessionRecordId: sid, date: d.session.debut, libelle: libelle.value, debut: debut.value, fin: fin.value }); await dessiner(); }) }, 'Ajouter un créneau'))),
+      }), h('div', { class: 'ligne' }, libelle, debut, fin, pedagogiques, h('button', { class: 'sec', id: 'creer-creneau', onclick: agir(async () => { await ecrire('creneau_creer', { sessionRecordId: sid, date: d.session.debut, libelle: libelle.value, debut: debut.value, fin: fin.value, duree: pedagogiques.value }); await dessiner(); }) }, 'Ajouter un créneau'))),
       h('div', { class: 'card' }, h('h2', {}, `Participants (${d.participants.length})`), h('div', { class: 'defile' }, h('table', {},
         h('tr', {}, h('th', {}, 'Nom'), d.creneaux.map(c => h('th', {}, c.libelle))),
         d.participants.map(p => h('tr', {}, h('td', {}, `${p.prenom} ${p.nom}`), d.creneaux.map(c => {
