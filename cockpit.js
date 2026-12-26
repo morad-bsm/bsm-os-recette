@@ -19,7 +19,7 @@
 
   const PREUVE = { archivee: ['ok', 'Archivée Drive'], en_attente: ['att', 'Archivage en attente'], en_cours: ['att', 'Archivage en attente'], echec: ['err', 'Archivage en échec'], inconnue: ['err', 'Non archivée'] };
   const puce = (c, t) => h('span', { class: 'puce ' + c }, t);
-  let courant = null, minuteur = null, dernier = '', lienPdf = null, nomPdf = '', avis = '';
+  let moi = null, courant = null, minuteur = null, dernier = '', lienPdf = null, nomPdf = '', avis = '';
   const saisie = {};   // conserve ce que le formateur tape pendant le rafraîchissement
   const champ = (id, attrs, defaut = '') => { const e = h('input', { ...attrs, id }); e.value = saisie[id] ?? defaut; e.addEventListener('input', () => { saisie[id] = e.value; }); return e; };
 
@@ -52,7 +52,10 @@
     }) }, 'Session complète sans devis');
     const pilotage = h('button', { id: 'pilotage', onclick: agir(() => ouvrirPilotage('' + new Date().getFullYear())) }, 'Pilotage');
     const tableau = await appel('c_cockpit');
-    app.replaceChildren(veille, carteAFaire(tableau, { commerce, qualite }), h('div', { class: 'card', id: 'carte-sessions' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions'), pilotage, commerce, gestion, documents, qualite),
+    const barre = h('div', { class: 'ligne entre', id: 'barre-compte' }, h('span', { class: 'note' }, moi ? `${moi.nom} · ${window.bsmRole(moi.role)}` : ''), h('span', { class: 'ligne' },
+      moi && moi.role === 'administrateur' ? h('button', { class: 'sec', id: 'comptes', onclick: agir(() => window.bsmComptes({ h, appel, agir, app, message, dire, puce, retour: accueil })) }, 'Comptes') : null,
+      moi && !moi.amorcage ? h('button', { class: 'sec', id: 'deconnexion', onclick: agir(quitter) }, 'Se déconnecter') : null));
+    app.replaceChildren(barre, veille, carteAFaire(tableau, { commerce, qualite }), h('div', { class: 'card', id: 'carte-sessions' }, h('div', { class: 'ligne entre' }, h('h2', {}, 'Sessions'), pilotage, commerce, gestion, documents, qualite),
       listeSessions(tableau.sessions)),
       h('div', { class: 'card' }, h('h2', {}, 'Nouvelle session fictive'), h('div', { class: 'ligne' }, lieu, date,
         h('button', { id: 'creer-session', onclick: agir(async () => { const r = await ecrire('session_creer', { lieu: lieu.value, date: date.value }); await ouvrirSession(r.session); }) }, 'Créer')), ouvrirLibre, sansDevis), message);
@@ -125,7 +128,7 @@
     const libelle = champ('libelle', { placeholder: 'Libellé' }, 'Matin'), debut = champ('debut', { type: 'time' }, '09:00'), fin = champ('fin', { type: 'time' }, '12:30'), pedagogiques = champ('pedagogiques', { type: 'number', min: '0', step: '0.25', placeholder: 'Heures pédagogiques', 'aria-label': 'Heures pédagogiques' }, '');
     const etatCreneau = (c, action) => agir(async () => { await ecrire('creneau_etat', { creneau: c.id, action }); await dessiner(); });
     app.replaceChildren(
-      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('button', { id: 'dossier-ops', class: 'sec', onclick: agir(async () => { clearInterval(minuteur); await window.bsmDossier(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => ouvrirSession(sid), ouvrir: ouvrirSession }); }) }, 'Participants et horaires'), h('button', { id: 'suivi', onclick: () => { clearInterval(minuteur); window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }); } }, 'Questionnaires et clôture'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
+      h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', onclick: accueil }, '← Sessions'), h('button', { id: 'dossier-ops', class: 'sec', onclick: agir(async () => { clearInterval(minuteur); await window.bsmDossier(sid, { h, appel, agir, alea, app, message, dire, puce, retour: () => ouvrirSession(sid), ouvrir: ouvrirSession }); }) }, 'Participants et horaires'), h('button', { id: 'transmissions', onclick: agir(async () => { clearInterval(minuteur); await window.bsmTransmissions({ session: sid, titre: 'Transmissions · ' + d.session.code }, { h, appel, agir, alea, app, message, dire, puce, retour: () => ouvrirSession(sid) }); }) }, 'Transmissions et dossier'), h('button', { id: 'suivi', onclick: () => { clearInterval(minuteur); window.bsmSuivi(sid, { h, appel, agir, alea, app, voile, message, dire, puce, retour: () => ouvrirSession(sid) }); } }, 'Questionnaires et clôture'), h('span', { id: 'file' }, puce(d.file.echec ? 'err' : d.file.attente ? 'att' : 'ok', `File de preuves : ${d.file.attente} en attente, ${d.file.echec} en échec`))),
         h('h1', {}, d.session.code), h('p', {}, `${d.session.lieu || ''} · ${d.session.debut || ''}`), message),
       h('div', { class: 'card' }, h('h2', {}, 'Créneaux'), d.creneaux.map(c => {
         const signes = actives.filter(p => p.creneau === c.id).length;
@@ -174,6 +177,21 @@
     voile.hidden = false;
   }
 
-  if (!jetonOp()) { app.replaceChildren(h('div', { class: 'card' }, h('h1', {}, 'Accès réservé'), h('p', {}, 'Ouvrez le lien opérateur de la recette.'))); return; }
-  accueil().catch(e => app.replaceChildren(h('div', { class: 'card' }, h('h1', {}, 'Accès impossible'), h('p', {}, e.message))));
+  const connexion = invitation => window.bsmConnexion({ h, appel, agir, app, message, dire, invitation, entrer: async jeton => { localStorage.setItem('bsm-recette-op', jeton); dire(''); await demarrer(); } });
+  async function quitter() {
+    clearInterval(minuteur);
+    await appel('a_deconnexion').catch(() => {});
+    localStorage.removeItem('bsm-recette-op'); moi = null; connexion();
+  }
+  async function demarrer() {
+    moi = await appel('a_moi');
+    await accueil();
+  }
+  const activation = location.hash.match(/activer=([a-f0-9]{48})/);
+  if (activation) { connexion(activation[1]); return; }
+  if (!jetonOp()) { connexion(); return; }
+  demarrer().catch(e => {
+    if (e.code === 401) { localStorage.removeItem('bsm-recette-op'); connexion(); setTimeout(() => dire('Session expirée : reconnectez-vous.')); return; }
+    app.replaceChildren(h('div', { class: 'card' }, h('h1', {}, 'Accès impossible'), h('p', {}, e.message)));
+  });
 })();

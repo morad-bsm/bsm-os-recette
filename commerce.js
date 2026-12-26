@@ -125,6 +125,7 @@
           ['Envoyé', 'Accepté'].includes(dv.statut) && !doc ? bouton('Produire le PDF', pdf) : null,
           doc && doc.statut !== 'SIGNE' && ['Envoyé', 'Accepté'].includes(dv.statut) ? bouton('Enregistrer le devis signé (simulé)', () => faire('devis_signe', { quoteRecordId: id }), { id: 'devis-signe' }) : null,
           dv.statut === 'Envoyé' ? [bouton('Refusé', () => faire('devis_statut', { recordId: id, statut: 'Refusé' }), { class: 'sec' }), bouton('Expiré', () => faire('devis_statut', { recordId: id, statut: 'Expiré' }), { class: 'sec' }), bouton('Accepté (sans signature)', () => faire('devis_statut', { recordId: id, statut: 'Accepté' }), { class: 'sec', id: 'devis-accepte' })] : null,
+          doc && ['Envoyé', 'Accepté'].includes(dv.statut) ? bouton('Transmettre (devis, factures, relances)', () => window.bsmTransmissions({ devis: id, titre: 'Transmissions · ' + dv.id, factures: d.factures.filter(f => f.statut !== 'BROUILLON').map(f => ({ id: f.recordId, code: f.id })) }, { h, appel, agir, alea, app, message, dire, puce, retour: ici }), { id: 'transmettre' }) : null,
           bouton('Dupliquer (révision)', async () => { const r = await action('devis_dupliquer', { recordId: id }); await dossier(r.recordId); }, { class: 'sec', id: 'dupliquer' })),
         doc && doc.statut !== 'SIGNE' && ['Envoyé', 'Accepté'].includes(dv.statut) ? signature(doc.recordId) : null);
 
