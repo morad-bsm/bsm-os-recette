@@ -184,6 +184,7 @@
     localStorage.removeItem('bsm-recette-op'); moi = null; connexion();
   }
   async function demarrer() {
+    app.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'note' }, 'Chargement…')));
     moi = await appel('a_moi');
     await accueil();
   }
