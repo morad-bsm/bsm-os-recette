@@ -16,7 +16,7 @@
     const saisie = (attrs, v) => { const x = h('input', attrs); if (v !== undefined && v !== null) x.value = v; return x; };
     const choix = (liste, v, attrs = {}) => { const s = h('select', attrs, liste.map(c => h('option', { value: c[0] }, c[1]))); s.value = v ?? ''; if (s.selectedIndex < 0) s.selectedIndex = 0; return s; };
     const bouton = (texte, f, attrs = {}) => h('button', { ...attrs, onclick: agir(f) }, texte);
-    const etat = s => puce(...(STATUTS[s] || [s === 'Accepté' || s === 'SIGNE' ? 'ok' : 'att', s === 'SIGNE' ? 'Signé' : s === 'EN_SIGNATURE' ? 'Envoyé pour signature' : s]));
+    const etat = s => puce(...(STATUTS[s] || [s === 'Accepté' || /^sign[eé]/i.test(s) ? 'ok' : 'att', /^sign[eé]/i.test(s) ? 'Signé' : s === 'EN_SIGNATURE' ? 'Envoyé pour signature' : s]));
     const lien = (url, texte) => (url ? h('a', { href: url, target: '_blank', rel: 'noopener' }, texte) : null);
     const carte = (...x) => h('div', { class: 'card' }, ...x);
     const afficher = (...cartes) => { app.replaceChildren(...cartes.filter(Boolean)); };
@@ -119,15 +119,15 @@
         h('div', { class: 'ligne entre' }, h('h1', {}, dv.id + ' · ' + c.nom), etat(dv.statut)), message,
         dv.lignes.map(l => h('p', { class: 'element' }, `${l.designation} — ${l.quantite} × ${eur(l.prix)}${l.remise ? ' − ' + eur(l.remise) : ''} = ${eur(l.montant)}`)),
         h('p', {}, h('strong', {}, 'Total HT = TTC : ' + eur(dv.total)), ' · valable jusqu’au ' + fr(dv.validite)),
-        h('p', {}, lien(doc?.lien, 'PDF du devis'), doc?.statut === 'SIGNE' ? ' · signé le ' + fr(doc.signature) : null),
+        h('p', {}, lien(doc?.lien, 'PDF du devis'), /^sign[eé]/i.test(doc?.statut) ? ' · signé le ' + fr(doc.signature) : null),
         h('div', { class: 'ligne' },
-          dv.statut === 'Brouillon' ? [bouton('Modifier', () => devisForm({ dv, clientId: c.recordId }), { class: 'sec', id: 'modifier' }), bouton('Consigner l’envoi (simulé)', () => faire('devis_statut', { recordId: id, statut: 'Envoyé' }), { id: 'devis-envoye' })] : null,
+          dv.statut === 'Brouillon' ? [bouton('Modifier', () => devisForm({ dv, clientId: c.recordId }), { class: 'sec', id: 'modifier' }), bouton(d.exploitation ? 'Consigner l’envoi' : 'Consigner l’envoi (simulé)', () => faire('devis_statut', { recordId: id, statut: 'Envoyé' }), { id: 'devis-envoye' })] : null,
           ['Envoyé', 'Accepté'].includes(dv.statut) && !doc ? bouton('Produire le PDF', pdf) : null,
-          doc && doc.statut !== 'SIGNE' && ['Envoyé', 'Accepté'].includes(dv.statut) ? bouton('Enregistrer le devis signé (simulé)', () => faire('devis_signe', { quoteRecordId: id }), { id: 'devis-signe' }) : null,
+          !d.exploitation && doc && !/^sign[eé]/i.test(doc.statut) && ['Envoyé', 'Accepté'].includes(dv.statut) ? bouton('Enregistrer le devis signé (simulé)', () => faire('devis_signe', { quoteRecordId: id }), { id: 'devis-signe' }) : null,
           dv.statut === 'Envoyé' ? [bouton('Refusé', () => faire('devis_statut', { recordId: id, statut: 'Refusé' }), { class: 'sec' }), bouton('Expiré', () => faire('devis_statut', { recordId: id, statut: 'Expiré' }), { class: 'sec' }), bouton('Accepté (sans signature)', () => faire('devis_statut', { recordId: id, statut: 'Accepté' }), { class: 'sec', id: 'devis-accepte' })] : null,
           doc && ['Envoyé', 'Accepté'].includes(dv.statut) ? bouton('Transmettre (devis, factures, relances)', () => window.bsmTransmissions({ devis: id, titre: 'Transmissions · ' + dv.id, factures: d.factures.filter(f => f.statut !== 'BROUILLON').map(f => ({ id: f.recordId, code: f.id })) }, { h, appel, agir, alea, app, message, dire, puce, retour: ici }), { id: 'transmettre' }) : null,
           bouton('Dupliquer (révision)', async () => { const r = await action('devis_dupliquer', { recordId: id }); await dossier(r.recordId); }, { class: 'sec', id: 'dupliquer' })),
-        doc && doc.statut !== 'SIGNE' && ['Envoyé', 'Accepté'].includes(dv.statut) ? signature(doc.recordId) : null);
+        doc && !/^sign[eé]/i.test(doc.statut) && ['Envoyé', 'Accepté'].includes(dv.statut) ? signature(doc.recordId) : null);
 
       const k = {}; for (const [n, l] of [['name', 'Raison sociale'], ['siret', 'SIRET fictif'], ['adresse', 'Adresse'], ['cp', 'Code postal'], ['ville', 'Ville']]) k[n] = saisie({ 'aria-label': l, placeholder: l, id: 'k-' + n }, n === 'name' ? c.nom : c[n]);
       const type = choix(['Entreprise', 'OPCO', 'Fonds publics', 'Particulier', 'Autre OF'].map(t => [t, t]), c.type || 'Entreprise', { 'aria-label': 'Type' });
@@ -142,7 +142,7 @@
 
       const sansSession = dv.lignes.filter(l => !l.sessionId && ['Formation', 'Conseil'].includes(l.nature));
       let creation = null;
-      if (dv.statut === 'Accepté' && doc?.statut === 'SIGNE' && sansSession.length) {
+      if (dv.statut === 'Accepté' && /^sign[eé]/i.test(doc?.statut) && sansSession.length) {
         const ligne = choix(sansSession.map(l => [l.recordId, l.designation]), sansSession[0].recordId, { 'aria-label': 'Prestation' });
         const debut = saisie({ type: 'date', id: 'x-debut' }, dv.datePrestation), fin = saisie({ type: 'date', id: 'x-fin' }, dv.datePrestation), duree = saisie({ type: 'number', id: 'x-duree', min: '0' }, 14), lieu = saisie({ id: 'x-lieu' }, dv.lieuFormation);
         const modalite = choix(['Présentiel', 'Distanciel', 'Hybride'].map(m => [m, m]), 'Présentiel', { 'aria-label': 'Modalité' });
@@ -169,9 +169,9 @@
           h('p', {}, 'Convention : ', conv ? [etat(conv.statut === 'BROUILLON' ? 'À envoyer' : conv.statut), ' v' + conv.version + ' ', lien(conv.lien, 'PDF')] : puce('att', 'non produite')),
           conv && conv.statut === 'EN_SIGNATURE' ? signature(conv.recordId) : null,
           h('div', { class: 'ligne' },
-            conv?.statut !== 'SIGNE' && x.statut !== 'Annulée' ? bouton(conv ? 'Actualiser la convention' : 'Produire la convention', async () => { await appel('c_convention', { devisRecordId: id, sessionRecordId: x.recordId }); await ici(); }, { class: 'sec', id: 'convention' }) : null,
-            conv && conv.statut === 'BROUILLON' ? bouton('Consigner l’envoi (simulé)', () => faire('convention_suivi', { documentRecordId: conv.recordId, etape: 'envoyee' }), { id: 'convention-envoyee' }) : null,
-            conv && conv.statut === 'EN_SIGNATURE' ? bouton('Retour signé (simulé)', () => faire('convention_suivi', { documentRecordId: conv.recordId, etape: 'signee' }), { id: 'convention-signee' }) : null,
+            !/^sign[eé]/i.test(conv?.statut) && x.statut !== 'Annulée' ? bouton(conv ? 'Actualiser la convention' : 'Produire la convention', async () => { await appel('c_convention', { devisRecordId: id, sessionRecordId: x.recordId }); await ici(); }, { class: 'sec', id: 'convention' }) : null,
+            conv && conv.statut === 'BROUILLON' ? bouton(d.exploitation ? 'Consigner l’envoi' : 'Consigner l’envoi (simulé)', () => faire('convention_suivi', { documentRecordId: conv.recordId, etape: 'envoyee' }), { id: 'convention-envoyee' }) : null,
+            !d.exploitation && conv && conv.statut === 'EN_SIGNATURE' ? bouton('Retour signé (simulé)', () => faire('convention_suivi', { documentRecordId: conv.recordId, etape: 'signee' }), { id: 'convention-signee' }) : null,
             !f && !d.factures.length ? bouton('Préparer la facture', () => faire('facture_brouillon', { sessionRecordId: x.recordId }), { id: 'facture-brouillon' }) : null,
             bouton('Dossier de session', () => ouvrir(x.recordId), { class: 'sec', id: 'dossier-session' }),
             ouverte && x.statut !== 'Réalisée' ? bouton('Annuler la session', () => faire('session_annuler', { sessionRecordId: x.recordId }), { class: 'sec' }) : null));

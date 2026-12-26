@@ -53,12 +53,13 @@
       const fichier = champFichier('retour-' + d.id), date = saisie({ type: 'date', 'aria-label': 'Date de réception' }, jour());
       return h('div', { class: 'bloc document' }, element(
         h('span', {}, `${d.code} · ${d.sous_type || d.type}${d.nom ? ' · ' + d.nom : ''}${d.version > 1 ? ' · v' + d.version : ''} · ${fr(d.date)}${d.session ? ' · ' + d.session : ''}${d.client ? ' · ' + d.client : ''} `,
-          d.statut ? puce(/sign/i.test(d.statut) ? 'ok' : 'att', d.statut) : null, d.a_regenerer ? puce('att', 'À régénérer') : null, d.masque && !d.archive ? puce('', 'Masqué') : null, d.archive ? puce('', 'Archivé') : null),
+          d.statut ? puce(/^sign/i.test(d.statut) ? 'ok' : 'att', d.statut) : null, d.a_regenerer ? puce('att', 'À régénérer') : null, d.masque && !d.archive ? puce('', 'Masqué') : null, d.archive ? puce('', 'Archivé') : null),
         h('span', { class: 'ligne' }, lienDrive(d.lien, 'Ouvrir'), d.signe && d.signe !== d.lien ? lienDrive(d.signe, 'Ouvrir la copie signée') : null,
           d.archive ? sec('Restaurer', () => faire('doc_restaurer', { documentRecordId: d.id }, 'Document restauré.')) : [
             sec(d.masque ? 'Afficher' : 'Masquer', () => faire('masquer', { documentRecordId: d.id, hidden: !d.masque }), { class: 'sec d-masquer' }),
             sec('Archiver', () => faire('doc_supprimer', { documentRecordId: d.id }, 'Document archivé (rien n’est effacé).'), { class: 'sec d-archiver' })])),
-        ['Devis', 'Convention'].includes(d.type) && d.statut !== 'SIGNE' && !d.archive
+        d.signature ? h('p', { class: 'aide' }, 'Preuve de signature : ' + d.signature) : null,
+        ['Devis', 'Convention'].includes(d.type) && !/^sign[eé]/i.test(d.statut) && !d.archive
           ? volet('signe-' + d.id, 'Déposer le retour signé', champ('Fichier signé (PDF, JPG, PNG)', fichier), champ('Reçu le', date), caseRecu,
             bouton('Enregistrer le retour signé', () => deposer(fichier, { genre: 'retour_signe', documentRecordId: d.id, date: date.value, confirme: recu.checked }), { class: 'd-signe' })) : null);
     };
