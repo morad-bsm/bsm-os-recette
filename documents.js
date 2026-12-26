@@ -25,7 +25,8 @@ window.bsmDocuments = async function (sid, o) {
     const piece = p => h('div', { class: 'ligne entre element' },
       h('span', {}, p.qui, p.heures === undefined ? '' : ` · ${p.heures} h`, ' ',
         !p.document ? puce('', 'à produire') : !p.document.classe ? puce('err', 'non classé') : p.document.aActualiser ? puce('att', 'à actualiser') : puce('ok', 'produit' + (p.document.version > 1 ? ' v' + p.document.version : '')),
-        p.aValider ? puce('att', 'objectifs à valider') : null),
+        p.aValider ? puce('att', 'objectifs à valider') : null, p.document && p.document.remis ? puce('ok', 'remis le ' + p.document.remis.slice(0, 10).split('-').reverse().join('/')) : null),
+      p.document && p.document.classe && !p.document.remis && !p.document.aActualiser && !ferme ? h('button', { class: 'sec remise', onclick: agir(async () => { await ecrire('d_remise', { id: p.document.id }); await dessiner(); }) }, 'Consigner la remise (simulée)') : null,
       p.document && p.document.classe ? h('button', { class: 'sec', onclick: agir(() => voir(p.document)) }, 'PDF') : null);
 
     const bloc = g => h('div', { class: 'bloc', id: 'bloc-' + g.genre },
@@ -43,7 +44,7 @@ window.bsmDocuments = async function (sid, o) {
 
     app.replaceChildren(
       h('div', { class: 'card' }, h('div', { class: 'ligne entre' }, h('button', { class: 'sec', id: 'retour-docs', onclick: retour }, '← Suivi'), puce(ferme ? 'ok' : 'att', ferme ? 'Dossier clôturé' : e.session.code)),
-        h('p', { class: 'note' }, '« Produit » ne veut pas dire « envoyé » : aucun document n’est envoyé depuis la recette, le dossier reste donc incomplet sur ce point.')),
+        h('p', { class: 'note' }, '« Produit » ne veut pas dire « remis » : aucun document n’est envoyé depuis la recette. Consignez la remise (simulée) pour compléter le dossier.')),
       h('div', { class: 'card' }, h('h2', {}, 'Fiche de la session'),
         champ('Programme', version), champ('Formateur', formateur), champ('Entreprise', client), champ('Modalité', modalite), champ('Durée (h)', duree), champ('Ville', ville), champ('Date de fin', fin),
         h('p', { class: 'note' }, 'Moyens prévus (ordre de mission), un par ligne'), moyens,
